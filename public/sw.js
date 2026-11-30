@@ -12,7 +12,7 @@ self.addEventListener('fetch',e=>{
   const r=e.request,u=new URL(r.url);
   if(r.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/')||u.pathname.startsWith('/media/')||u.pathname.startsWith('/once/')||u.pathname==='/ws'||r.headers.has('range'))return;
   if(u.pathname.startsWith('/img/')||u.pathname.startsWith('/vendor/'))return e.respondWith(keep(IMG,600)(r));
-  if(u.searchParams.has('v'))return e.respondWith(keep(APP,40)(r));
+  if(u.searchParams.has('v')||u.pathname.startsWith('/chunks/'))return e.respondWith(keep(APP,40)(r));
   e.respondWith(fetch(r,{cache:'no-store'}).then(res=>{if(res.ok){const c=res.clone();caches.open(V).then(x=>x.put(r,c))}return res})
     .catch(()=>caches.match(r).then(x=>x||caches.match('/'))));
 });

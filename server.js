@@ -1562,7 +1562,7 @@ const server=http.createServer(async(req,res)=>{
       if(e||!st.isFile()){f=path.join(PUB,'index.html');try{st=fs.statSync(f)}catch(x){st=null}}
       const ext=path.extname(f),etag='"'+APP_VERSION+'-'+Math.round(st?st.mtimeMs:0).toString(36)+'-'+(st?st.size:0)+'"';
       if(st&&req.headers['if-none-match']===etag){res.writeHead(304,{ETag:etag,'Cache-Control':'no-cache'});return res.end()}
-      const h=Object.assign({ETag:etag,'Content-Type':MIME[ext]||'application/octet-stream','Cache-Control':url.searchParams.get('v')===APP_VERSION&&!f.endsWith('index.html')?'public, max-age=31536000, immutable':f.includes(path.sep+'vendor'+path.sep)?'public, max-age=2592000':/\.(html|js|css|webmanifest)$/.test(ext)?'no-cache':'public, max-age=86400','Vary':'Accept-Encoding'},SEC);
+      const h=Object.assign({ETag:etag,'Content-Type':MIME[ext]||'application/octet-stream','Cache-Control':(url.searchParams.get('v')===APP_VERSION&&!f.endsWith('index.html'))||f.includes(path.sep+'chunks'+path.sep)?'public, max-age=31536000, immutable':f.includes(path.sep+'vendor'+path.sep)?'public, max-age=2592000':/\.(html|js|css|webmanifest)$/.test(ext)?'no-cache':'public, max-age=86400','Vary':'Accept-Encoding'},SEC);
       /* text files are sent compressed (about 4x smaller), compressed once and kept in memory */
       const isIndex=f.endsWith('index.html');
       const body=()=>{const b=fs.readFileSync(f);return isIndex?Buffer.from(b.toString('utf8').replace(/\?v=[\w-]+/g,'?v='+APP_VERSION)):b};
@@ -1572,6 +1572,12 @@ const server=http.createServer(async(req,res)=>{
         const key=f+':'+(st&&st.mtimeMs),gz=GZ.get(key);
         if(gz&&gz!=='busy'){h['Content-Encoding']='gzip';h['Content-Length']=gz.length;res.writeHead(200,h);return res.end(gz)}
         if(!gz){GZ.set(key,'busy');zlib.gzip(fs.readFileSync(f),{level:6},(e,b)=>{if(e)GZ.delete(key);else GZ.set(key,b)})}
+      }
+      /* brotli: about 20% smaller than gzip — compressed once per file and kept in memory */
+      if(/\.(js|mjs|css|html|svg|webmanifest|json)$/.test(f)&&/\bbr\b/.test(req.headers['accept-encoding']||'')){
+        const key='br:'+f+':'+(st&&st.mtimeMs);let br=GZ.get(key);
+        if(!br){br=zlib.brotliCompressSync(body(),{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:9,[zlib.constants.BROTLI_PARAM_SIZE_HINT]:st?st.size:0}});GZ.set(key,br)}
+        h['Content-Encoding']='br';h['Vary']='Accept-Encoding';h['Content-Length']=br.length;res.writeHead(200,h);return res.end(br);
       }
       if(/\.(js|mjs|css|html|svg|webmanifest|json)$/.test(f)&&/\bgzip\b/.test(req.headers['accept-encoding']||'')){
         const key=f+':'+(st&&st.mtimeMs);let gz=GZ.get(key);

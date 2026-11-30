@@ -284,6 +284,7 @@ function gameDraw(){
   if(v.st==='play'&&!G3&&['uno','durak','poker','bj','yacht','liar'].includes(v.kind))body=gSeatsFlat(v)+body;
   if(v.st==='play'&&!G3&&!['uno','durak','bunker','mafia','spy'].includes(v.kind))body+=gFlat(v);
   hud.innerHTML=gTop(v)+body+(!['bunker','mafia','spy'].includes(v.kind)?gLog(v):'');
+  {const hs=hud.querySelector('.cb-hist');if(hs)hs.scrollLeft=hs.scrollWidth}
   clearInterval(gameDraw.tk);gTick();if(v.st==='play')gameDraw.tk=setInterval(gTick,1000);
   clearInterval(gameDraw.ti);if(v.kind==='spy'&&v.st==='play')gameDraw.ti=setInterval(()=>{const e=document.querySelector('.spy-t');if(!e)return clearInterval(gameDraw.ti);const l=Math.max(0,Math.round((+e.dataset.ends-Date.now())/1000));e.textContent='⏱ '+Math.floor(l/60)+':'+String(l%60).padStart(2,'0')},1000);
   gamePill();
@@ -461,7 +462,8 @@ function cbBoard(v){const g=v.g,chess=v.kind==='chess',me=g.me,flip=S.gflip?me!=
     const pc=p?(chess?cbPiece(p[1],p[0],set):ckPiece(p,set)):'';
     o+=`<button class="${cls}" data-act="gcell" data-b="b" data-x="${x}" data-y="${y}" ${p&&(chess?p[0]:p.c)===(me===0?'w':'b')?'data-own="1"':''}>${crd}${pc}${t}</button>`}
   const top=g.p[flip?0:1],bot=g.p[flip?1:0];
-  const hist=chess&&(g.hist||[]).length?`<div class="cb-hist">${g.hist.map((h,i)=>(i%2===0?`<b>${i/2+1}.</b>`:'')+`<span class="${i===g.hist.length-1?'on':''}">${esc(h)}</span>`).join('')}</div>`:'';
+  /* moves in pairs, «1. e2–e4 e7–e5», the newest at the right end (scrolled to it after drawing) */
+  let hist='';if(chess&&(g.hist||[]).length){const H=g.hist;for(let i=0;i<H.length;i+=2)hist+=`<i><b>${i/2+1}.</b><span class="${i===H.length-1?'on':''}">${esc(H[i])}</span>${H[i+1]?`<span class="${i+1===H.length-1?'on':''}">${esc(H[i+1])}</span>`:''}</i>`;hist=`<div class="cb-hist">${hist}</div>`}
   return `<div class="cb-wrap" style="--cl:${L};--cd:${D}">${cbBar(v,g,top,flip?'w':'b')}<div class="cb ${my?'my':''}">${o}</div>${cbBar(v,g,bot,flip?'b':'w')}${hist}</div>`}
 /* drag a piece with a finger or the mouse: tap still works too */
 let CBD=null;
