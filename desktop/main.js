@@ -88,11 +88,17 @@ using System;using System.Runtime.InteropServices;
 public class MI{[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);
 [DllImport("user32.dll")]public static extern void mouse_event(uint f,uint dx,uint dy,int d,UIntPtr e);
 [DllImport("user32.dll")]public static extern void keybd_event(byte vk,byte sc,uint f,UIntPtr e);
-[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();}
+[DllImport("user32.dll")]public static extern bool SetProcessDPIAware();
+[StructLayout(LayoutKind.Sequential)]public struct KI{public ushort vk;public ushort sc;public uint fl;public uint t;public IntPtr x;}
+[StructLayout(LayoutKind.Sequential)]public struct MO{public int dx;public int dy;public uint d;public uint fl;public uint t;public IntPtr x;}
+[StructLayout(LayoutKind.Explicit)]public struct UN{[FieldOffset(0)]public MO mi;[FieldOffset(0)]public KI ki;}
+[StructLayout(LayoutKind.Sequential)]public struct IN{public uint type;public UN u;}
+[DllImport("user32.dll")]public static extern uint SendInput(uint n,IN[] i,int s);
+public static void U(int c){var a=new IN[2];a[0].type=1;a[0].u.ki.sc=(ushort)c;a[0].u.ki.fl=4;a[1].type=1;a[1].u.ki.sc=(ushort)c;a[1].u.ki.fl=6;SendInput(2,a,Marshal.SizeOf(typeof(IN)));}}
 "@
 [void][MI]::SetProcessDPIAware()
 while(($l=[Console]::In.ReadLine()) -ne $null){$p=$l.Split(' ')
-switch($p[0]){'m'{[void][MI]::SetCursorPos([int]$p[1],[int]$p[2])}'b'{[MI]::mouse_event([uint32]$p[1],0,0,0,[UIntPtr]::Zero)}'w'{[MI]::mouse_event(0x0800,0,0,[int]$p[1],[UIntPtr]::Zero)}'h'{[MI]::mouse_event(0x01000,0,0,[int]$p[1],[UIntPtr]::Zero)}'k'{[MI]::keybd_event([byte]$p[1],0,[uint32]$p[2],[UIntPtr]::Zero)}}}`;
+switch($p[0]){'m'{[void][MI]::SetCursorPos([int]$p[1],[int]$p[2])}'b'{[MI]::mouse_event([uint32]$p[1],0,0,0,[UIntPtr]::Zero)}'w'{[MI]::mouse_event(0x0800,0,0,[int]$p[1],[UIntPtr]::Zero)}'h'{[MI]::mouse_event(0x01000,0,0,[int]$p[1],[UIntPtr]::Zero)}'k'{[MI]::keybd_event([byte]$p[1],0,[uint32]$p[2],[UIntPtr]::Zero)}'t'{foreach($c in $p[1].Split(',')){[MI]::U([int]$c)}}}}`;
 function rcDisplay(){const all=screen.getAllDisplays();return (lastShared&&all.find(d=>String(d.id)===lastShared.display))||screen.getPrimaryDisplay()}
 function rcSend(line){if(RC.ps&&RC.ps.stdin.writable)RC.ps.stdin.write(line+'\n')}
 function rcOverlay(){
@@ -148,6 +154,8 @@ ipcMain.on('mn-rc-input',(e,ev)=>{
     case 'd':case 'u':{const f=BTN[ev.b|0];if(!f)break;if(ev.x!=null)rcSend(`m ${px(ev.x)} ${py(ev.y)}`);rcSend('b '+(ev.k==='d'?f[0]:f[1]));
       if(ev.k==='d')RC.held.add('b:'+f[1]);else RC.held.delete('b:'+f[1]);break}
     case 'w':{const dy=Math.max(-1200,Math.min(1200,Math.round(-(+ev.dy||0)))),dx=Math.max(-1200,Math.min(1200,Math.round(+ev.dx||0)));if(dy)rcSend('w '+dy);if(dx)rcSend('h '+dx);break}
+    /* text typed on a phone keyboard, in any language: sent as Unicode characters (UTF-16 units) */
+    case 't':{const t=String(ev.s||'').slice(0,200);if(!t)break;const u=[];for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);if(c>=32||c===9)u.push(c)}if(u.length)rcSend('t '+u.join(','));break}
     case 'kd':case 'ku':{const vk=VK[String(ev.code||'')];if(!vk)break;const fl=(EXT.has(ev.code)?1:0)|(ev.k==='ku'?2:0);rcSend(`k ${vk} ${fl}`);
       if(ev.k==='kd')RC.held.add('k:'+vk+':'+(fl&1));else RC.held.delete('k:'+vk+':'+(fl&1));break}
   }

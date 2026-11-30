@@ -11,7 +11,11 @@ const WHERE=new Map();            /* uid -> room id */
 const rnd=n=>crypto.randomInt(n);
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
 const pick=a=>a[rnd(a.length)];
-const nm=uid=>(DB.users[uid]||{}).name||'Игрок';
+/* bots: players that exist only in a room (bots.js thinks for them) */
+const BOTS=new Map();               /* bot id -> {name,lvl} */
+const isBot=uid=>typeof uid==='string'&&uid.startsWith('bot:');
+const nm=uid=>(DB.users[uid]||BOTS.get(uid)||{}).name||'Игрок';
+const humans=r=>r.players.filter(p=>!isBot(p));
 const CODE='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newId=()=>{let s;do{s=Array.from({length:5},()=>CODE[rnd(CODE.length)]).join('')}while(ROOMS.has(s));return s};
 
@@ -22,25 +26,27 @@ const KINDS={
 };
 
 function log(r,t){r.log.push({t,ts:now()});if(r.log.length>40)r.log.splice(0,r.log.length-40)}
-function seatOut(r,uid){const u=DB.users[uid]||{};return {id:uid,name:u.name||'Игрок',avatar:u.avatar||'',color:u.color||'#5b8cff',online:!!(ctx.ONLINE&&ctx.ONLINE.has(uid))}}
+function seatOut(r,uid){if(isBot(uid)){const b=BOTS.get(uid)||{};return {id:uid,name:b.name||'Бот',avatar:'',color:'#7b8bff',online:true,bot:true,lvl:b.lvl||'normal'}}
+  const u=DB.users[uid]||{};return {id:uid,name:u.name||'Игрок',avatar:u.avatar||'',color:u.color||'#5b8cff',online:!!(ctx.ONLINE&&ctx.ONLINE.has(uid))}}
 function view(r,uid){
-  const o={id:r.id,kind:r.kind,name:KINDS[r.kind].n,host:r.host,st:r.st,players:r.players.map(p=>seatOut(r,p)),min:KINDS[r.kind].min,max:KINDS[r.kind].max,log:r.log.slice(-8),me:uid,dl:r.dl||null,now:now(),wins:r.wins||{}};
+  const o={id:r.id,kind:r.kind,name:KINDS[r.kind].n,host:r.host,st:r.st,players:r.players.map(p=>seatOut(r,p)),min:KINDS[r.kind].min,max:KINDS[r.kind].max,log:r.log.slice(-8),me:uid,dl:r.dl||null,now:now(),wins:r.wins||{},canBot:!!(BOTAI&&BOTAI.KINDS.has(r.kind))};
   if(r.st!=='lobby'&&r.g)Object.assign(o,{g:VIEW[r.kind](r,uid)});
   return o;
 }
-function push(r){if(r.st==='end'&&!r.counted&&r.g){r.counted=1;r.wins=r.wins||{};for(const p of winners(r))r.wins[p]=(r.wins[p]||0)+1}
-  deadline(r);for(const p of r.players)sendTo(p,{t:'game',g:view(r,p)});r.ts=now();save()}
+function push(r){if(r.st==='end'&&!r.counted&&r.g){r.counted=1;r.wins=r.wins||{};const W=winners(r);for(const p of W)r.wins[p]=(r.wins[p]||0)+1;statCount(r,W)}
+  deadline(r);for(const p of r.players)if(!isBot(p))sendTo(p,{t:'game',g:view(r,p)});r.ts=now();save();botKick(r)}
 /* rooms are kept in the database: a restart or an update of the server doesn't end the games */
 function save(){clearTimeout(save.t);save.t=setTimeout(()=>{try{ctx.DB.opts.games={rooms:[...ROOMS.values()]};ctx.mark('o:games')}catch(e){console.error('[games]',e.message)}},1200)}
-function restore(){try{const L=(ctx.DB.opts.games&&ctx.DB.opts.games.rooms)||[];for(const r of L){if(!r||!r.id||!KINDS[r.kind]||!Array.isArray(r.players))continue;ROOMS.set(r.id,r);for(const p of r.players)WHERE.set(p,r.id)}
+function restore(){try{const L=(ctx.DB.opts.games&&ctx.DB.opts.games.rooms)||[];for(const r of L){if(!r||!r.id||!KINDS[r.kind]||!Array.isArray(r.players))continue;ROOMS.set(r.id,r);for(const p of r.players)if(isBot(p))BOTS.set(p,(r.bots||{})[p]||{name:'Бот',lvl:'normal'});else WHERE.set(p,r.id);setTimeout(()=>botKick(r),3000)}
   if(L.length)console.log(`  Игры: восстановлено комнат — ${ROOMS.size}`)}catch(e){console.error('[games]',e.message)}}
 function roomOf(id,u){const r=ROOMS.get(String(id||'').toUpperCase());if(!r)throw E(404,'Игра не найдена — возможно, она уже закончилась');if(u&&!r.players.includes(u.id))throw E(403,'Вы не в этой игре');return r}
 function leaveAll(uid){const id=WHERE.get(uid);if(!id)return;const r=ROOMS.get(id);WHERE.delete(uid);if(r)drop(r,uid,'вышел(а) из игры')}
 function drop(r,uid,why){
   if(!r.players.includes(uid))return;
-  r.players=r.players.filter(p=>p!==uid);WHERE.delete(uid);
-  if(!r.players.length){ROOMS.delete(r.id);save();return}
-  if(r.host===uid)r.host=r.players[0];
+  r.players=r.players.filter(p=>p!==uid);WHERE.delete(uid);if(isBot(uid)){BOTS.delete(uid);if(r.bots)delete r.bots[uid]}
+  /* only bots left — the room closes */
+  if(!humans(r).length){for(const p of r.players)BOTS.delete(p);ROOMS.delete(r.id);save();return}
+  if(r.host===uid)r.host=humans(r)[0];
   log(r,nm(uid)+' '+why);
   if(r.st==='play'&&LEAVE[r.kind])LEAVE[r.kind](r,uid);
   push(r);
@@ -351,6 +357,19 @@ const LEAVE={uno:(r,uid)=>{const g=r.g;const i=g.order.indexOf(uid);if(i<0)retur
     if(g.order.length<2){r.st='end';g.winner=g.order[0]||null;return}const L=g.order.length;g.cur=curP===uid?(g.dir>0?i%L:(i-1+L)%L):g.order.indexOf(curP);g.drew=null},
   durak:DURAK_LEAVE,bunker:BUNKER_LEAVE};
 Object.assign(VIEW,MORE.VIEW);Object.assign(LEAVE,MORE.LEAVE);
+const BOTAI=require('./bots.js')({AI:MORE.AI,unoPlayable,beats,durCanAdd,durLimit,inGame});
+/* a bot makes its move a moment after the table changes, one bot at a time, like a person would */
+const BT=new Map(),BFAIL=new Map();
+function botKick(r){if(!BOTAI||r.st!=='play'||!r.g||!r.players.some(isBot)||!BOTAI.BOT[r.kind])return;clearTimeout(BT.get(r.id));
+  const g=r.g,wait=r.kind==='liar'&&g.reveal?4500:r.kind==='chess'||r.kind==='checkers'?600+Math.random()*900:750+Math.random()*900;
+  BT.set(r.id,setTimeout(()=>{BT.delete(r.id);if(ROOMS.get(r.id)!==r||r.st!=='play')return;
+    if(r.kind==='liar'&&r.g.reveal){const b=r.players.find(isBot);try{RULES.liar.act(r,b,{a:'next'});push(r)}catch(e){}return}
+    for(const b of shuffle(r.players.filter(isBot))){const lvl=(BOTS.get(b)||{}).lvl||'normal';let a=null;
+      try{a=BOTAI.BOT[r.kind](r,b,lvl)}catch(e){console.error('[bots] think',r.kind,e.message)}
+      if(!a)continue;const fk=r.id+b,n=BFAIL.get(fk)||0;if(n>=3)continue;
+      try{RULES[r.kind].act(r,b,a);BFAIL.delete(fk);push(r);return}catch(e){BFAIL.set(fk,n+1);console.error('[bots] move',r.kind,JSON.stringify(a),e.message)}}
+    /* nothing to do: wait for people (the turn timers still move for a bot that got stuck) */
+    for(const k of BFAIL.keys())if(k.startsWith(r.id))BFAIL.delete(k)},wait).unref())}
 /* ---------- turn timers (see games2.js): the server moves for whoever is too slow ---------- */
 const TIMER=Object.assign({
   uno:r=>{const g=r.g;if(g.roundWin)return {who:[r.host],ms:25e3,run:()=>{if(r.st==='play')RULES.uno.act(r,r.host,{a:'next'})}};
@@ -375,6 +394,11 @@ function winners(r){const g=r.g||{};switch(r.kind){case 'uno':return g.winner?[g
   case 'spy':return g.win==='spy'?[g.spy]:r.players.filter(p=>p!==g.spy);default:return g.win&&g.win!=='draw'&&g.win!=='town'&&g.win!=='maf'?[g.win]:[]}}
 
 
+/* every finished game is counted for the people in it (Pro sees the numbers): played, won, against bots */
+function statCount(r,W){const bots=r.players.some(isBot);for(const p of humans(r)){const u=DB.users[p];if(!u)continue;const st=u.gst=u.gst||{},k=st[r.kind]=st[r.kind]||{n:0,w:0,b:0};
+  k.n++;if(W.includes(p))k.w++;if(bots&&W.includes(p))k.b++;try{ctx.mark('u:'+p)}catch(e){}}}
+API['GET /api/game/stats']=(req,res,b,u)=>{need(u);if(!isPro(u))throw E(402,'Игровая статистика — в Manasenger Pro');const st=u.gst||{};
+  return {list:Object.entries(st).filter(([k])=>KINDS[k]).map(([k,x])=>({kind:k,name:KINDS[k].n,n:x.n|0,w:x.w|0,b:x.b|0})).sort((a,b)=>b.n-a.n)}};
 /* ---------- API ---------- */
 API['POST /api/game/new']=(req,res,b,u)=>{need(u);const kind=String(b&&b.kind||'');if(!KINDS[kind])throw E(400,'Нет такой игры');
   if(!isPro(u))throw E(402,'Создавать игры можно с Manasenger Pro. Друзья присоединяются бесплатно');
@@ -389,7 +413,7 @@ API['POST /api/game/get']=(req,res,b,u)=>{need(u);const id=b&&b.id||WHERE.get(u.
 API['POST /api/game/leave']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);drop(r,u.id,'вышел(а) из игры');return {ok:true}};
 API['POST /api/game/kick']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(r.host!==u.id&&!canAdm(u,'games'))throw E(403,'Убрать игрока может хозяин комнаты');
   const t=String(b.uid||'');if(t===u.id)throw E(400,'Себя убрать нельзя');if(!r.players.includes(t))throw E(404,'Нет такого игрока');
-  drop(r,t,'убран(а) из комнаты');sendTo(t,{t:'game',g:null,why:'Хозяин убрал вас из комнаты'});return view(r,u.id)};
+  drop(r,t,'убран(а) из комнаты');if(!isBot(t))sendTo(t,{t:'game',g:null,why:'Хозяин убрал вас из комнаты'});return view(r,u.id)};
 API['POST /api/game/invite']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);const x=DB.users[String(b.uid||'')];if(!x)throw E(404,'Нет такого пользователя');
   if(r.st!=='lobby')throw E(400,'Игра уже идёт');if((x.blocked||[]).includes(u.id))throw E(403,'Пользователь не принимает приглашения');
   const o={t:'gameinv',id:r.id,kind:r.kind,name:KINDS[r.kind].n,from:u.name,fromId:u.id};sendTo(x.id,o);
@@ -403,12 +427,19 @@ API['POST /api/game/again']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if
 API['POST /api/game/act']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(r.st!=='play')throw E(400,'Игра не идёт');
   if(!ctx.limit('game:'+u.id,+(process.env.GAME_RATE||60),10e3))throw E(429,'Слишком быстро');
   RULES[r.kind].act(r,u.id,b||{});push(r);return view(r,u.id)};
+API['POST /api/game/bot']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(r.host!==u.id)throw E(403,'Добавить бота может хозяин комнаты');
+  if(!BOTAI.KINDS.has(r.kind))throw E(400,'В эту игру боты не играют — тут нужно разговаривать');if(r.st==='play')throw E(400,'Игра уже идёт');
+  if(r.players.length>=KINDS[r.kind].max)throw E(400,'Комната заполнена');
+  const lvl=['easy','normal','hard'].includes(b.lvl)?b.lvl:'normal';const used=new Set(r.players.map(nm));
+  const name=(BOTAI.NAMES.filter(n=>!used.has('🤖 '+n)).sort(()=>Math.random()-.5)[0]||'Бот')+'';
+  const id='bot:'+crypto.randomBytes(4).toString('hex'),info={name:'🤖 '+name,lvl};BOTS.set(id,info);r.bots=r.bots||{};r.bots[id]=info;
+  r.players.push(id);log(r,`${info.name} (${{easy:'лёгкий',normal:'средний',hard:'сильный'}[lvl]}) садится за стол`);push(r);return view(r,u.id)};
 API['POST /api/game/emote']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);const e=String(b.e||'');if(!['😂','👍','😡','😱','🔥','😎','🤝','🫡'].includes(e))throw E(400,'Нет такой реакции');
   if(!ctx.limit('gem:'+u.id,8,10e3))throw E(429,'Не так быстро');for(const p of r.players)sendTo(p,{t:'gemote',id:r.id,from:u.id,name:u.name,e});return {ok:true}};
 API['POST /api/game/end']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id);if(r.host!==u.id&&!canAdm(u,'games'))throw E(403,'Нет прав');
-  for(const p of r.players){WHERE.delete(p);sendTo(p,{t:'game',g:null,why:'Игра завершена'})}ROOMS.delete(r.id);save();return {ok:true}};
+  for(const p of r.players){WHERE.delete(p);if(isBot(p))BOTS.delete(p);else sendTo(p,{t:'game',g:null,why:'Игра завершена'})}ROOMS.delete(r.id);save();return {ok:true}};
 API['GET /api/admin/games']=(req,res,b,u)=>{need(u);if(!canAdm(u,'games'))throw E(403,'Нет прав');
   return {list:[...ROOMS.values()].map(r=>({id:r.id,kind:KINDS[r.kind].n,st:r.st,players:r.players.map(nm),ts:r.ts}))}};
 
-return {leaveAll,ROOMS,restore};
+return {leaveAll,ROOMS,restore,BOTAI,RULES};
 };

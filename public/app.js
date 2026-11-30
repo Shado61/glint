@@ -145,7 +145,11 @@ const GAME_INFO={
   ttt:{e:'❌',n:'Крестики-нолики',p:'2 игрока',d:'Классика 3×3: три в ряд — победа.'},
   bunker:{e:'☢️',n:'Бункер',p:'4–16 игроков',d:'Катастрофа, а в бункере мест только на половину. У каждого — тайная анкета: профессия, биология, здоровье, хобби, багаж, факты, фобия и особое условие. Каждый раунд открываете по карте, спорите и голосуете, кто не попадёт в бункер.'},
 };
+const G_BOTK=new Set(['uno','durak','chess','checkers','sea','poker','bj','reversi','c4','yacht','liar','gomoku','ttt']);
 let G3=null,G3L=null;
+/* 2D or 3D, per game: chess opens flat by default (like the chess sites), the others in 3D; «Графика: без 3D» turns 3D off everywhere */
+const G2D_DEF=new Set(['chess']);
+const g3Want=k=>store.get('gq','auto')!=='off'&&store.get('gv:'+k,G2D_DEF.has(k)?'2d':'3d')!=='2d';
 function g3Load(){if(window.GAMES3D)return Promise.resolve();if(G3L)return G3L;
   G3L=import('/games3d.js?v='+((/[?&]v=([\w-]+)/.exec((document.querySelector('script[src*="app.js"]')||{}).src||'')||[])[1]||'1')).catch(e=>{G3L=null;reportErr(e,'games3d');throw e});return G3L}
 function gamesSheet(){
@@ -154,13 +158,15 @@ function gamesSheet(){
     ${v?`<button class="row g-back" data-act="gshow"><span class="adm-ic">${GAME_INFO[v.kind].e}</span><span class="mid"><span class="nm">Вернуться в игру «${esc(v.name)}»</span><span class="sub"><span class="lm">Комната ${esc(v.id)} · ${v.players.length} игр.</span></span></span><span class="adm-chev">›</span></button>`:''}
     <p class="hint">${S.me.pro?'Создайте комнату и позовите друзей — им Pro не нужен, присоединиться может любой.':'Создавать комнаты можно с ✦ Manasenger Pro. Присоединиться к игре друга можно бесплатно — по приглашению или коду.'}</p>
     <div class="g-list">${Object.entries(GAME_INFO).map(([k,g])=>`<div class="g-card gk-${k}"><div class="g-ico">${g.e}</div><div class="mid"><b>${g.n}</b><small>${g.p}</small><p>${g.d}</p></div>
-      <button class="gbtn primary" data-act="gnew" data-v="${k}">${S.me.pro?'Создать':'✦ Создать'}</button></div>`).join('')}</div>
+      <span class="g-cbtns"><button class="gbtn primary" data-act="gnew" data-v="${k}">${S.me.pro?'Создать':'✦ Создать'}</button>${G_BOTK.has(k)?`<button class="gbtn" data-act="gbotq" data-v="${k}">🤖 С ботом</button>`:''}</span></div>`).join('')}</div>
+    <button class="row g-back" data-act="gstats"><span class="adm-ic">🏆</span><span class="mid"><span class="nm">Моя игровая статистика${S.me.pro?'':' ✦'}</span><span class="sub"><span class="lm">Партии, победы и процент побед по каждой игре</span></span></span><span class="adm-chev">›</span></button>
     <div class="section-t set-sec">Войти по коду</div>
     <div class="map-find pro-code"><input class="input" id="gcode" placeholder="Код комнаты, напр. K7P2Q" autocomplete="off" autocapitalize="characters" maxlength="5"><button class="gbtn" data-act="gjoin">Войти</button></div>`);
 }
 function gameSet(v,why){
   const was=S.game;S.game=v||null;
-  if(v&&was&&was.id===v.id){const me=S.me.id,a=!!(was.dl&&was.dl.who.includes(me)&&was.st==='play'),b=!!(v.dl&&v.dl.who.includes(me)&&v.st==='play');
+  if(v&&was&&was.id===v.id){const lk=x=>x.g&&x.g.last?JSON.stringify(x.g.last):'';if(v.st==='play'&&lk(v)&&lk(v)!==lk(was)&&DUEL.has(v.kind))gSound(v.g.check?'check':'move');
+    const me=S.me.id,a=!!(was.dl&&was.dl.who.includes(me)&&was.st==='play'),b=!!(v.dl&&v.dl.who.includes(me)&&v.st==='play');
     if(b&&!a){gSound('turn');navigator.vibrate&&navigator.vibrate(30)}
     if(v.st==='end'&&was.st!=='end'){const w=(v.wins||{})[me]||0,w0=(was.wins||{})[me]||0;gSound(w>w0?'win':'lose');navigator.vibrate&&navigator.vibrate(w>w0?[30,60,30,60,80]:[80])}}
   if(!v){S.gsel=null;gameClose(true);if(why&&was)toast(why);gamePill();return}
@@ -178,22 +184,34 @@ async function gameOpen(v){
   let scr=$('#gameScr');
   if(!scr){scr=document.createElement('div');scr.id='gameScr';scr.className='gscr';scr.innerHTML='<div class="g3d" id="g3d"></div><div class="ghud" id="ghud"></div>';document.body.appendChild(scr)}
   scr.hidden=false;document.body.classList.add('in-game');gamePill();gameDraw();
-  const gq=store.get('gq','auto');
-  if(!G3&&gq!=='off'){try{await g3Load();if(!G3&&$('#g3d')&&window.GAMES3D){G3=window.GAMES3D.mount($('#g3d'),{quality:gq==='auto'&&isLite()?'low':gq,onSlow:()=>toast('Графика переключена в экономный режим — так игра пойдёт плавнее',3500),
+  const gq=store.get('gq','auto'),want=g3Want(S.game.kind);
+  if(G3&&!want){G3.destroy();G3=null;gameDraw()}
+  if(!G3&&want){try{await g3Load();if(!G3&&$('#g3d')&&window.GAMES3D&&g3Want(S.game.kind)){G3=window.GAMES3D.mount($('#g3d'),{quality:gq==='auto'&&isLite()?'low':gq,theme:()=>cbTheme(),onSlow:()=>toast('Графика переключена в экономный режим — так игра пойдёт плавнее',3500),
       onPick:gamePick,playable:gamePlayable,selected:null,
       sel:()=>S.gsel,night:()=>S.game&&S.game.kind==='mafia'&&S.game.g&&S.game.g.phase==='night',
       seatOut:(v,id)=>v.kind==='mafia'&&v.g&&!v.g.alive.includes(id),
-      seatActive:(v,id)=>{const g=v.g||{};return v.kind==='uno'?g.cur===id:v.kind==='durak'?(g.def===id||g.att===id):['poker','yacht','liar'].includes(v.kind)?g.cur===id:v.kind==='bj'?g.cur===id:false},
-      seatTag:(v,id)=>{const g=v.g||{};if(v.kind==='uno'){return (g.uno&&g.uno[id]&&g.counts&&g.counts[id]===1?'<em>УНО!</em>':'')+(g.score?`<small>${g.score[id]||0} оч.</small>`:'')}
+      seatActive:gSeatOn,seatTag:gSeatTag,
+      alarm:()=>S.game&&S.game.g&&S.game.g.phase==='vote'});
+    G3.opts=1;gameDraw()}}catch(e){reportErr&&reportErr(e,'g3');gameDraw()}}
+}
+/* the little name tags of the players (the 3D scene and the flat table use the same ones) */
+function gSeatOn(v,id){const g=v.g||{};return v.kind==='uno'?g.cur===id:v.kind==='durak'?(g.def===id||g.att===id):['poker','yacht','liar','bj'].includes(v.kind)?g.cur===id:false}
+function gSeatTag(v,id){{const g=v.g||{};if(v.kind==='uno'){return (g.uno&&g.uno[id]&&g.counts&&g.counts[id]===1?'<em>УНО!</em>':'')+(g.score?`<small>${g.score[id]||0} оч.</small>`:'')}
         if(v.kind==='durak'){return g.def===id?'<em>отбивается</em>':g.att===id?'<em>ходит</em>':(g.out||[]).includes(id)?'<em>вышел</em>':''}
         if(v.kind==='poker')return `<i>${g.chips[id]||0}</i>${(g.folded||[]).includes(id)?'<em>пас</em>':(g.allin||[]).includes(id)?'<em>олл-ин</em>':g.bet&&g.bet[id]?`<small>ставка ${g.bet[id]}</small>`:''}${g.btn===id?'<em>Д</em>':''}`;
         if(v.kind==='bj')return `<i>${g.chips[id]||0}</i>${g.vals&&g.vals[id]?`<small>${g.vals[id].join('/')}</small>`:''}${g.res&&g.res[id]!=null?`<em>${g.res[id]>0?'+':''}${g.res[id]}</em>`:''}`;
         if(v.kind==='yacht')return `<i>${g.tot[id]||0}</i>`;if(v.kind==='liar')return `<i>🎲 ${g.n[id]||0}</i>`;
         if(v.kind==='mafia')return g.alive.includes(id)?(g.phase==='vote'&&g.voted.includes(id)?'<em>✓</em>':''):'<em>☠</em>';
-        return ''},
-      alarm:()=>S.game&&S.game.g&&S.game.g.phase==='vote'});
-    G3.opts=1;gameDraw()}}catch(e){reportErr&&reportErr(e,'g3');gameDraw()}}
-}
+        return ''}}
+function gMenuSheet(){const v=S.game;if(!v)return;sheet(`<h2>${GAME_INFO[v.kind].e} ${esc(v.name)}</h2><p class="hint">Код комнаты: <b>${esc(v.id)}</b></p>
+      <div class="adm-acts">${v.st==='lobby'?'<button class="row" data-act="ginv"><span class="adm-ic">➕</span><span class="mid"><span class="nm">Пригласить друзей</span></span></button>':''}
+      <button class="row" data-act="grules"><span class="adm-ic">📖</span><span class="mid"><span class="nm">Правила</span></span></button>
+      <button class="row" data-act="gsnd"><span class="adm-ic">🔊</span><span class="mid"><span class="nm">Звуки: ${store.get('gsnd','on')==='off'?'выключены':'включены'}</span></span></button>
+      <div class="set-row"><span class="mid"><b>🎨 Графика</b><small>${G3?['Экономная','Обычная','Высокая'][G3.level()]+' сейчас':'Без 3D'}</small></span></div><div class="seg">${[['auto','Авто'],['low','Эконом'],['mid','Обычная'],['high','Высокая'],['off','Без 3D']].map(([k,n])=>`<button class="${store.get('gq','auto')===k?'on':''}" data-act="gq" data-v="${k}">${n}</button>`).join('')}</div>
+      <button class="row" data-act="gview"><span class="adm-ic">${G3?'▦':'🧊'}</span><span class="mid"><span class="nm">${G3?'Играть в 2D (плоская доска)':'Играть в 3D'}</span><span class="sub"><span class="lm">Запоминается для «${esc(GAME_INFO[v.kind].n)}»</span></span></span></button>
+      ${v.kind==='chess'||v.kind==='checkers'?cbStyleSheet():''}
+      ${v.host===S.me.id?'<button class="row bad" data-act="gend"><span class="adm-ic">⏹</span><span class="mid"><span class="nm">Завершить игру для всех</span></span></button>':''}
+      <button class="row bad" data-act="gleave"><span class="adm-ic">🚪</span><span class="mid"><span class="nm">Выйти из игры</span></span></button></div>`);}
 function gameClose(destroy){const scr=$('#gameScr');if(!scr)return;
   if(destroy){if(G3){G3.destroy();G3=null}scr.remove()}else scr.hidden=true;document.body.classList.remove('in-game');gamePill()}
 const gAct=async(a,extra)=>{const v=S.game;if(!v)return;try{gameSet(await api('/api/game/act',Object.assign({id:v.id,a},extra||{})))}catch(e){toast(e.message)}};
@@ -225,11 +243,11 @@ function gameCard(id){const v=S.game,g=v&&v.g;if(!g)return;const c=(g.hand||[]).
 }
 function gTop(v){const W=Object.entries(v.wins||{}).filter(([,n])=>n).sort((a,b)=>b[1]-a[1]);
   const mine=v.dl&&v.dl.who.includes(S.me.id),g=v.g||{};
-  const clocks=g.clock&&v.st==='play'?g.p.map((p,i)=>`<span class="g-clk ${g.turn===i?'on':''}" data-ms="${g.clock[p]}" data-run="${g.turn===i?1:0}" data-t="${g.tick-v.now+Date.now()}">${['⚪','⚫'][i]} ${esc(gName(p).slice(0,10))} <b></b></span>`).join(''):'';
+  const clocks=g.clock&&v.st==='play'&&G3?g.p.map((p,i)=>`<span class="g-clk ${g.turn===i?'on':''}" data-ms="${g.clock[p]}" data-run="${g.turn===i?1:0}" data-t="${g.tick-v.now+Date.now()}">${['⚪','⚫'][i]} ${esc(gName(p).slice(0,10))} <b></b></span>`).join(''):'';
   return `<div class="g-top"><button class="gbtn ic" data-act="ghide" aria-label="Свернуть">${ic('back')}</button>
   <span class="g-title"><b>${GAME_INFO[v.kind].e} ${esc(v.name)}</b><small>Комната ${esc(v.id)}${W.length?' · счёт: '+W.slice(0,3).map(([p,n])=>esc(gName(p).slice(0,8))+' '+n).join(', '):''}</small>
     ${clocks?`<span class="g-clks">${clocks}</span>`:v.dl&&v.st==='play'&&!g.clock?`<small class="g-dl ${mine?'mine':''}" data-at="${v.dl.at-v.now+Date.now()}">${mine?'⏳ ваш ход':'⏳'}</small>`:''}</span>
-  <button class="gbtn ic g-emo-btn" data-act="gemobar" aria-label="Реакции">😊</button><button class="gbtn ic" data-act="gmenu" aria-label="Меню">⋯</button></div>
+  <button class="gbtn ic g-view" data-act="gview" aria-label="Переключить 2D и 3D">${G3?'2D':'3D'}</button><button class="gbtn ic g-emo-btn" data-act="gemobar" aria-label="Реакции">😊</button><button class="gbtn ic" data-act="gmenu" aria-label="Меню">⋯</button></div>
   ${S.gemobar?`<div class="g-emobar">${['😂','👍','😡','😱','🔥','😎','🤝','🫡'].map(e=>`<button data-act="gemote" data-v="${e}">${e}</button>`).join('')}</div>`:''}`}
 /* the countdown of the turn and chess clocks, updated every second */
 function gTick(){const f=ms=>{ms=Math.max(0,ms);const s2=Math.ceil(ms/1000);return Math.floor(s2/60)+':'+String(s2%60).padStart(2,'0')};
@@ -238,7 +256,7 @@ function gTick(){const f=ms=>{ms=Math.max(0,ms);const s2=Math.ceil(ms/1000);retu
 /* little sounds: your turn, a win (can be turned off in the game menu) */
 let GAC=null;
 function gSound(k){if(store.get('gsnd','on')==='off')return;try{GAC=GAC||new (window.AudioContext||window.webkitAudioContext)();const t=GAC.currentTime;
-  const seq={turn:[[660,.08],[880,.12]],win:[[523,.1],[659,.1],[784,.1],[1047,.25]],lose:[[392,.15],[330,.25]],pop:[[880,.05]]}[k]||[];let at=t;
+  const seq={move:[[520,.035],[330,.05]],check:[[760,.07],[560,.1]],turn:[[660,.08],[880,.12]],win:[[523,.1],[659,.1],[784,.1],[1047,.25]],lose:[[392,.15],[330,.25]],pop:[[880,.05]]}[k]||[];let at=t;
   for(const [f,d] of seq){const o=GAC.createOscillator(),g=GAC.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(.12,at+.01);g.gain.exponentialRampToValueAtTime(.0001,at+d);o.connect(g).connect(GAC.destination);o.start(at);o.stop(at+d+.02);at+=d*.9}}catch(e){}}
 function gEmote(m){const hud=$('#ghud');if(!hud||!S.game||m.id!==S.game.id)return;const el=document.createElement('div');el.className='g-emote';
   el.style.left=(15+Math.random()*70)+'%';el.innerHTML=`<span>${esc(m.e)}</span><small>${esc(m.name)}</small>`;hud.appendChild(el);gSound('pop');setTimeout(()=>el.remove(),2600)}
@@ -250,8 +268,9 @@ function gameDraw(){
   if(v.st==='lobby'){
     body=`<div class="g-panel g-lobby"><h3>${GAME_INFO[v.kind].e} ${esc(v.name)}</h3><p class="hint">${GAME_INFO[v.kind].d}</p>
       <div class="g-code" data-act="adm-copy" data-v="${esc(v.id)}"><small>Код комнаты</small><b>${esc(v.id)}</b><span>нажмите, чтобы скопировать</span></div>
-      <div class="g-players">${v.players.map(p=>`<div class="g-pl">${avatar(S.users[p.id]||p,'s')}<b>${esc(p.name)}</b>${p.id===v.host?'<i>👑 хозяин</i>':''}${host&&p.id!==me?`<button class="gbtn ic" data-act="gkick" data-id="${p.id}" aria-label="Убрать">${ic('x')}</button>`:''}</div>`).join('')}
+      <div class="g-players">${v.players.map(p=>`<div class="g-pl">${avatar(S.users[p.id]||p,'s')}<b>${esc(p.name)}</b>${p.bot?`<i class="g-bot">${{easy:'лёгкий',normal:'средний',hard:'сильный'}[p.lvl]||'бот'}</i>`:''}${p.id===v.host?'<i>👑 хозяин</i>':''}${host&&p.id!==me?`<button class="gbtn ic" data-act="gkick" data-id="${p.id}" aria-label="Убрать">${ic('x')}</button>`:''}</div>`).join('')}
         ${v.players.length<v.max?`<button class="g-pl g-add" data-act="ginv">＋ Пригласить друзей</button>`:''}</div>
+      ${host&&v.canBot&&v.players.length<v.max?`<div class="g-botrow"><span class="hint" style="width:100%">🤖 Добавить бота:</span>${[['easy','Лёгкий'],['normal','Средний'],['hard','Сильный']].map(([k,n])=>`<button class="gbtn" data-act="gbot" data-v="${k}">${n}</button>`).join('')}</div>`:''}
       ${host?`<button class="gbtn primary g-start" data-act="gstart" ${v.players.length<v.min?'disabled':''}>${v.players.length<v.min?`Нужно минимум ${v.min} игрока`:'▶ Начать игру'}</button>`:'<p class="hint" style="text-align:center">Ждём, пока хозяин начнёт игру…</p>'}
     </div>`;
   }else if(v.kind==='uno')body=gUno(v,g);
@@ -260,7 +279,9 @@ function gameDraw(){
   else if(v.kind==='poker')body=gPoker(v,g);else if(v.kind==='bj')body=gBJ(v,g);else if(v.kind==='yacht')body=gYacht(v,g);else if(v.kind==='liar')body=gLiar(v,g);
   else if(v.kind==='mafia')body=gMafia(v,g);else if(v.kind==='spy')body=gSpy(v,g);
   else body=gBunker(v,g);
-  hud.className='ghud k-'+v.kind+' st-'+v.st+(G3?'':' flat');
+  const cb2d=!G3&&v.st==='play'&&(v.kind==='chess'||v.kind==='checkers');
+  hud.className='ghud k-'+v.kind+' st-'+v.st+(G3?'':' flat')+(cb2d?' cb2d':'');
+  if(v.st==='play'&&!G3&&['uno','durak','poker','bj','yacht','liar'].includes(v.kind))body=gSeatsFlat(v)+body;
   if(v.st==='play'&&!G3&&!['uno','durak','bunker','mafia','spy'].includes(v.kind))body+=gFlat(v);
   hud.innerHTML=gTop(v)+body+(!['bunker','mafia','spy'].includes(v.kind)?gLog(v):'');
   clearInterval(gameDraw.tk);gTick();if(v.st==='play')gameDraw.tk=setInterval(gTick,1000);
@@ -373,7 +394,8 @@ function gFlat(v){const g=v.g;if(G3||!g)return '';if(v.kind==='uno'||v.kind==='d
   if(v.kind==='ttt'||v.kind==='gomoku')return grid(g.n,g.n,(x,y)=>{const c=g.b[y*g.n+x];return cell(x,y,c==null?'':v.kind==='ttt'?(c?'◯':'✕'):(c?'⚪':'⚫'),(g.line||[]).some(l=>l[0]===x&&l[1]===y)?'win':'')},false,v.kind);
   if(v.kind==='c4')return grid(7,6,(x,y)=>{const c=g.b[y*7+x];return cell(x,y,c==null?'':c?'🟡':'🔴',(g.line||[]).some(l=>l[0]===x&&l[1]===y)?'win':'')},false,'c4');
   if(v.kind==='reversi')return grid(8,8,(x,y)=>{const c=g.b[y*8+x];return cell(x,y,c==null?((g.moves||[]).some(m=>m[0]===x&&m[1]===y)?'·':''):c?'⚪':'⚫')},false,'rev');
-  if(v.kind==='chess'||v.kind==='checkers')return grid(8,8,(x,y)=>{const c=g.b[y][x],dark=(x+y)%2===0;let h='';if(c)h=v.kind==='chess'?CH_U[c]:(c.c==='w'?(c.k?'⛁':'⛀'):(c.k?'⛃':'⛂'));
+  if(v.kind==='chess'||v.kind==='checkers')return cbBoard(v);
+  if(0)return grid(8,8,(x,y)=>{const c=g.b[y][x],dark=(x+y)%2===0;let h='';if(c)h=v.kind==='chess'?CH_U[c]:(c.c==='w'?(c.k?'⛁':'⛀'):(c.k?'⛃':'⛂'));
     return cell(x,y,h,(dark?'dk':'lt')+(sel&&sel[0]===x&&sel[1]===y?' sel':'')+(tg.has(x+','+y)?' tg':'')+(last&&((last.from[0]===x&&last.from[1]===y)||(last.to[0]===x&&last.to[1]===y))?' last':''))},g.me===1,'chk');
   if(v.kind==='sea'){const mine=new Set((g.mine||[]).flatMap(s=>s.cells.map(c=>c.join()))),fs=g.foeShots||{},ms=g.myShots||{};
     return `<div class="fb-sea">${grid(10,10,(x,y)=>{const k=x+','+y,s=ms[k];return cell(x,y,s==='m'?'·':s?'✕':'',s?'shot '+s:'','foe')},false,'sea')}<small>🎯 поле соперника — стреляйте сюда</small>
@@ -385,11 +407,81 @@ function gFlat(v){const g=v.g;if(G3||!g)return '';if(v.kind==='uno'||v.kind==='d
   if(v.kind==='yacht')return `<div class="fl-dice">${g.dice.map((d,i)=>`<button class="${g.held[i]?'held':''}" data-act="ghold" data-v="${i}">${g.rolls?D[d]:'🎲'}</button>`).join('')}</div>`;
   if(v.kind==='liar')return `<div class="fl-dice">${(g.mine||[]).map(d=>`<span>${D[d]}</span>`).join('')}</div>`;
   return ''}
+/* without 3D: who sits at the table, whose turn, how many cards; for Уно — the top card */
+function gSeatsFlat(v){const g=v.g||{};const tags=v.players.filter(p=>p.id!==S.me.id).map(p=>`<span class="${gSeatOn(v,p.id)?'on':''}">${avatar(S.users[p.id]||p,'s')}<b>${esc(p.name)}</b>${g.counts&&g.counts[p.id]!=null&&(v.kind==='uno'||v.kind==='durak')?`<i>${g.counts[p.id]}</i>`:''}${gSeatTag(v,p.id)}</span>`).join('');
+  let top='';if(v.kind==='uno'&&g.top){const c=g.top,lbl={s:'⊘',r:'⇄',d2:'+2',w:'🌈',w4:'+4'}[c.v]||c.v;top=`<div class="g-fl-top"><small>колода ${g.deck}</small><span class="g-fc uno" style="--c:${UNO_HEX[g.color]||'#1b1e2b'}">${lbl}</span></div>`}
+  return `<div class="g-fl-seats">${tags}</div>${top}`}
 function gHandFlat(v){/* without 3D (lite mode, old phone): the hand as buttons */
   const g=v.g;if(G3||!g||!g.hand)return '';const ok=new Set(gamePlayable(v));
   const lbl=c=>v.kind==='uno'?({s:'⊘',r:'⇄',d2:'+2',w:'🌈',w4:'+4'}[c.v]||c.v):(({11:'В',12:'Д',13:'К',14:'Т'}[c.r]||c.r)+({s:'♠',c:'♣',d:'♦',h:'♥'}[c.s]));
   const col=c=>v.kind==='uno'?(UNO_HEX[c.c]||'#1b1e2b'):(c.s==='d'||c.s==='h'?'#d42a3a':'#1c1f2a');
   return `<div class="g-flat">${g.hand.map(c=>`<button class="g-fc ${ok.has(c.id)?'ok':''} ${v.kind}" style="--c:${col(c)}" data-act="gcard" data-id="${c.id}">${lbl(c)}</button>`).join('')}</div>`}
+/* ===== flat 2D chess and checkers in the style of the big chess sites: board themes, piece sets, coordinates,
+   the last move in yellow, dots for moves, rings for captures, red glow on a king in check, taken pieces and the score ===== */
+const CB_THEMES={green:['Зелёная','#eeeed2','#769656'],brown:['Классика','#f0d9b5','#b58863'],wood:['Дерево','#ecd9b4','#8a5a35'],blue:['Синяя','#dee3e6','#8ca2ad'],
+  purple:['Фиолетовая','#efeaf7','#8877b7'],grey:['Серая','#e6e6e6','#9a9a9a'],coral:['Коралл','#fbe3d6','#d77a61'],night:['Ночь','#4b5468','#262c3a']};
+const CB_SETS={classic:'Классика',soft:'Мягкие',neon:'Неон',glyph:'Символы'};
+const CB_PRO=new Set(['purple','coral','night','neon']);  /* Pro styles */
+const cbOk=k=>!CB_PRO.has(k)||!!(S.me&&S.me.pro);
+const cbTheme=()=>{const t=store.get('cbt','green');return CB_THEMES[t]&&cbOk(t)?t:'green'};
+const cbSet=()=>{const s=store.get('cbs','classic');return CB_SETS[s]&&cbOk(s)?s:'classic'};
+/* our own piece drawings (45×45): body shapes + detail lines */
+const PC_SVG={
+  P:['<circle cx="22.5" cy="12.5" r="5.6"/><rect x="17" y="18.3" width="11" height="3.2" rx="1.6"/><path d="M18.6 21.5C17.6 26 15.6 30 14 34.5H31C29.4 30 27.4 26 26.4 21.5Z"/><rect x="11" y="34.5" width="23" height="5" rx="2.2"/>',''],
+  R:['<path d="M11.5 8.5H16.5V11.8H20V8.5H25V11.8H28.5V8.5H33.5V16H11.5Z"/><rect x="13" y="16" width="19" height="3.2"/><path d="M15 19.2H30L31.6 32H13.4Z"/><rect x="12" y="32" width="21" height="3"/><rect x="10" y="35" width="25" height="4.6" rx="2.2"/>','<path d="M15 19.2H30M13.4 32H31.6"/>'],
+  B:['<circle cx="22.5" cy="7.2" r="2.6"/><path d="M22.5 9.8C16 14.8 15 22 18 27H27C30 22 29 14.8 22.5 9.8Z"/><rect x="16.5" y="27" width="12" height="3.2" rx="1.2"/><path d="M18 30.2C17 32.2 15 33.6 12 35H33C30 33.6 28 32.2 27 30.2Z"/><rect x="11" y="35" width="23" height="4.6" rx="2.2"/>','<path d="M25.6 14.6L20.2 20.6"/>'],
+  N:['<path d="M13 39H32.6C32.6 31 29.8 27 30.4 21C31 13 26.6 8.6 21 8L19.8 4.6L16.4 8.6C13 11 10.4 16 9 22C8.5 25 11 27.6 13.6 25.6L16.6 23C17.6 24.6 19 25.6 21 25C18 28.6 13 32 13 39Z"/><rect x="11" y="35.2" width="24" height="4.4" rx="2.2"/>','<path d="M21.4 11.6C24.6 13 26.6 16 27 20"/><circle cx="17.6" cy="13.6" r="1.2"/>'],
+  Q:['<circle cx="8.6" cy="13" r="2.4"/><circle cx="15" cy="9.4" r="2.4"/><circle cx="22.5" cy="7.6" r="2.4"/><circle cx="30" cy="9.4" r="2.4"/><circle cx="36.4" cy="13" r="2.4"/><path d="M11 31L8.6 15.4L14 24L15 11.8L19.6 23.4L22.5 10L25.4 23.4L30 11.8L31 24L36.4 15.4L34 31Z"/><path d="M11 31C15 29.4 30 29.4 34 31L33 34.6H12Z"/><rect x="10" y="34.6" width="25" height="5" rx="2.2"/>','<path d="M12.6 31.6C17 30.6 28 30.6 32.4 31.6"/>'],
+  K:['<path d="M21 3.4H24V6.4H27V9.4H24V13H21V9.4H18V6.4H21Z"/><path d="M22.5 14C19 14 18 16.4 19 18.6C12 16 7.6 21 9.6 26C10.6 28.4 12 30 12.6 31H32.4C33 30 34.4 28.4 35.4 26C37.4 21 33 16 26 18.6C27 16.4 26 14 22.5 14Z"/><path d="M12.6 31C16 29.6 29 29.6 32.4 31L33 34.6H12Z"/><rect x="10" y="34.6" width="25" height="5" rx="2.2"/>','<path d="M22.5 18.6V29.4M13.4 31.8C17 30.8 28 30.8 31.6 31.8"/>'],
+};
+const PC_COL={classic:{w:['#fafafa','#1f1f1f','#1f1f1f'],b:['#363636','#0d0d0d','#e6e6e6']},soft:{w:['#fff3da','#6b4a2b','#6b4a2b'],b:['#6a4329','#2b1a0f','#f3d9b0']},
+  neon:{w:['#e9fbff','#00b7ff','#00b7ff'],b:['#25163a','#ff3dcb','#ff8fe3']}};
+const PC_U={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
+function cbPiece(t,c,set){set=set||cbSet();
+  if(set==='glyph')return `<span class="cb-gl ${c}">${PC_U[t]}&#xFE0E;</span>`;
+  const [f,s,d]=(PC_COL[set]||PC_COL.classic)[c],[body,det]=PC_SVG[t];
+  return `<svg class="cb-pc" viewBox="0 0 45 45" aria-hidden="true"><g fill="${f}" stroke="${s}" stroke-width="1.5" stroke-linejoin="round">${body}</g>${det?`<g fill="none" stroke="${d}" stroke-width="1.4" stroke-linecap="round">${det.replace(/<circle /g,`<circle fill="${d}" `)}</g>`:''}</svg>`}
+const ckPiece=(p,set)=>`<i class="cb-ck ${p.c} ${set==='neon'?'neon':''}">${p.k?'♛':''}</i>`;
+const PVAL={P:1,N:3,B:3,R:5,Q:9,K:0};
+function cbBar(v,g,uid,side){const p=v.players.find(x=>x.id===uid)||{id:uid,name:gName(uid)},chess=v.kind==='chess';
+  let cap='',adv=0;if(chess&&g.cap){const mine=g.cap[side]||[],theirs=g.cap[side==='w'?'b':'w']||[];adv=mine.reduce((s,x)=>s+PVAL[x[1]],0)-theirs.reduce((s,x)=>s+PVAL[x[1]],0);
+    cap=mine.slice().sort((a,b)=>PVAL[b[1]]-PVAL[a[1]]).map(x=>cbPiece(x[1],x[0],cbSet()==='glyph'?'glyph':'classic')).join('')}
+  const on=v.st==='play'&&g.p[g.turn]===uid,clk=g.clock&&v.st==='play'?`<span class="g-clk cb-clk ${on?'on':''}" data-ms="${g.clock[uid]}" data-run="${on?1:0}" data-t="${g.tick-v.now+Date.now()}"><b></b></span>`:'';
+  return `<div class="cb-bar ${on?'on':''}">${avatar(S.users[uid]||p,'s')}<span class="mid"><b>${esc(p.name)}${p.bot?` <i class="cb-bot">${{easy:'лёгкий',normal:'средний',hard:'сильный'}[p.lvl]||'бот'}</i>`:''}</b><span class="cb-cap">${cap}${adv>0?`<em>+${adv}</em>`:''}</span></span>${clk}</div>`}
+function cbBoard(v){const g=v.g,chess=v.kind==='chess',me=g.me,flip=S.gflip?me!==1:me===1,[,L,D]=CB_THEMES[cbTheme()],set=cbSet();
+  const sel=S.gsel,M=g.moves||[],my=v.st==='play'&&g.p[g.turn]===S.me.id;const tg=new Map();
+  if(sel)for(const m of M)if(m.from[0]===sel[0]&&m.from[1]===sel[1])tg.set(m.to.join(),chess?!!g.b[m.to[1]][m.to[0]]||!!m.ep:!!m.cap);
+  const movable=new Set(my&&!sel?M.map(m=>m.from.join()):[]);
+  let king=null;if(chess&&g.check){const c=g.turn===0?'w':'b';for(let y=0;y<8;y++)for(let x=0;x<8;x++)if(g.b[y][x]===c+'K')king=x+','+y}
+  const last=g.last,isL=(x,y)=>last&&((last.from[0]===x&&last.from[1]===y)||(last.to[0]===x&&last.to[1]===y));
+  let o='';for(let r=0;r<8;r++)for(let c=0;c<8;c++){const x=flip?7-c:c,y=flip?r:7-r,k=x+','+y,p=g.b[y][x],light=(x+y)%2===1;
+    const cls=['cb-sq',light?'l':'d',isL(x,y)?'last':'',sel&&sel[0]===x&&sel[1]===y?'sel':'',king===k?'chk':'',movable.has(k)?'mv':''].join(' ');
+    const t=tg.has(k)?(tg.get(k)?'<i class="cb-ring"></i>':'<i class="cb-dot"></i>'):'';
+    const crd=(c===0?`<span class="cb-r">${y+1}</span>`:'')+(r===7?`<span class="cb-f">${'abcdefgh'[x]}</span>`:'');
+    const pc=p?(chess?cbPiece(p[1],p[0],set):ckPiece(p,set)):'';
+    o+=`<button class="${cls}" data-act="gcell" data-b="b" data-x="${x}" data-y="${y}" ${p&&(chess?p[0]:p.c)===(me===0?'w':'b')?'data-own="1"':''}>${crd}${pc}${t}</button>`}
+  const top=g.p[flip?0:1],bot=g.p[flip?1:0];
+  const hist=chess&&(g.hist||[]).length?`<div class="cb-hist">${g.hist.map((h,i)=>(i%2===0?`<b>${i/2+1}.</b>`:'')+`<span class="${i===g.hist.length-1?'on':''}">${esc(h)}</span>`).join('')}</div>`:'';
+  return `<div class="cb-wrap" style="--cl:${L};--cd:${D}">${cbBar(v,g,top,flip?'w':'b')}<div class="cb ${my?'my':''}">${o}</div>${cbBar(v,g,bot,flip?'b':'w')}${hist}</div>`}
+/* drag a piece with a finger or the mouse: tap still works too */
+let CBD=null;
+document.addEventListener('pointerdown',e=>{const sq=e.target.closest&&e.target.closest('.cb-sq[data-own]');if(!sq||!S.game||e.button>0)return;
+  CBD={x0:e.clientX,y0:e.clientY,sq:[+sq.dataset.x,+sq.dataset.y],ghost:null,html:(sq.querySelector('.cb-pc,.cb-gl,.cb-ck')||{}).outerHTML||'',size:sq.offsetWidth}},true);
+document.addEventListener('pointermove',e=>{if(!CBD)return;const dx=e.clientX-CBD.x0,dy=e.clientY-CBD.y0;
+  if(!CBD.ghost){if(dx*dx+dy*dy<64)return;const g=S.game&&S.game.g;if(!g||!(g.moves||[]).some(m=>m.from[0]===CBD.sq[0]&&m.from[1]===CBD.sq[1])){CBD=null;return}
+    S.gsel=CBD.sq;gameDraw();const el=document.createElement('div');el.className='cb-ghost';el.style.width=el.style.height=CBD.size*1.15+'px';el.innerHTML=CBD.html;document.body.appendChild(el);CBD.ghost=el;
+    const src=document.querySelector(`.cb-sq[data-x="${CBD.sq[0]}"][data-y="${CBD.sq[1]}"]`);if(src)src.classList.add('lift')}
+  CBD.ghost.style.transform=`translate(${e.clientX-CBD.size*.575}px,${e.clientY-CBD.size*.7}px)`;e.preventDefault()},{passive:false});
+document.addEventListener('pointerup',e=>{const d=CBD;CBD=null;if(!d||!d.ghost)return;d.ghost.remove();S.cbDrag=Date.now();
+  const el=document.elementFromPoint(e.clientX,e.clientY),sq=el&&el.closest('.cb-sq');
+  if(sq&&(+sq.dataset.x!==d.sq[0]||+sq.dataset.y!==d.sq[1]))gamePick({kind:'cell',b:'b',x:+sq.dataset.x,y:+sq.dataset.y});else gameDraw()});
+document.addEventListener('pointercancel',()=>{if(CBD&&CBD.ghost)CBD.ghost.remove();CBD=null});
+function cbStyleSheet(){const t=cbTheme(),s=cbSet();
+  return `<div class="set-row"><span class="mid"><b>♟ Доска</b><small>${CB_THEMES[t][0]}</small></span></div>
+  <div class="cb-themes">${Object.entries(CB_THEMES).map(([k,[n,l,d]])=>`<button class="${k===t?'on':''} ${CB_PRO.has(k)?'pro':''}" data-act="cbt" data-v="${k}" title="${n}${CB_PRO.has(k)?' — Pro':''}" style="background:conic-gradient(${d} 0 25%,${l} 0 50%,${d} 0 75%,${l} 0)"></button>`).join('')}</div>
+  <div class="set-row"><span class="mid"><b>Фигуры</b><small>${CB_SETS[s]}</small></span></div>
+  <div class="cb-sets">${Object.entries(CB_SETS).map(([k,n])=>`<button class="${k===s?'on':''}" data-act="cbs" data-v="${k}"><span>${cbPiece('N','w',k)}${cbPiece('Q','b',k)}</span><small>${CB_PRO.has(k)?'✦ ':''}${n}</small></button>`).join('')}</div>
+  <button class="row" data-act="cbflip"><span class="adm-ic">🔄</span><span class="mid"><span class="nm">Перевернуть доску</span></span></button>`}
 function gUno(v,g){
   const me=S.me.id,my=g.cur===me,top=g.top||{};let st='',acts='';
   if(g.roundWin){const wn=g.roundWin.uid;
@@ -1844,7 +1936,7 @@ function settingsSheet(){
     <label class="field"><span>О себе</span><input class="input" id="pbio" maxlength="140" value="${esc(me.bio||'')}" placeholder="Пара слов о себе"></label>
     <div class="set-row"><span class="mid"><b>Логин</b><small>@${esc(me.username)} — по нему тебя находят</small></span><button class="gbtn" data-act="copyname">${ic('copy')}</button></div>
     ${me.admin?`<div class="set-row"><span class="mid"><b>👑 Админ-панель</b><small>Пользователи, статистика, объявления, регистрация</small></span><button class="gbtn primary" data-act="admin">Открыть</button></div>`:''}
-    <div class="set-row"><span class="mid"><b>🎮 Игры с друзьями</b><small>Уно, Дурак, Бункер — в 3D, с друзьями онлайн</small></span><button class="gbtn primary" data-act="games">Играть</button></div>
+    <div class="set-row"><span class="mid"><b>🎮 Игры с друзьями</b><small>16 игр в 3D или 2D — с друзьями онлайн или с ботами</small></span><button class="gbtn primary" data-act="games">Играть</button></div>
     <div class="set-row pro-row"><span class="mid"><b>✦ Manasenger Pro</b><small>${me.pro?'Подписка активна'+(me.proUntil?' до '+new Date(me.proUntil).toLocaleDateString('ru-RU'):''):'Игры с друзьями, управление компьютером, невидимка и многое другое'}</small></span><button class="gbtn primary" data-act="pro">${me.pro?'Открыть':'Подробнее'}</button></div>
     <div class="section-t set-sec">Оформление</div>
     <div class="set-row"><span class="mid"><b>Тема</b></span><div class="seg" style="width:220px">${[['auto','Авто'],['light','Светлая'],['dark','Тёмная']].map(([k,n])=>`<button class="${th===k?'on':''}" data-act="theme" data-v="${k}">${n}</button>`).join('')}</div></div>
@@ -2393,7 +2485,7 @@ async function getMedia(video){
    a lost packet is rebuilt from the next one, so even 20–30 % loss on mobile internet sounds whole. */
 function tuneSdp(sdp,kbps){
   const m=/a=rtpmap:(\d+) opus\/48000/i.exec(sdp);if(!m)return sdp;const pt=m[1];
-  const extra=`maxaveragebitrate=${(kbps||48)*1000};useinbandfec=1;usedtx=0;stereo=0;maxplaybackrate=48000`;
+  const extra=`maxaveragebitrate=${Math.max(kbps||48,S.me&&S.me.pro?64:0)*1000};useinbandfec=1;usedtx=0;stereo=0;maxplaybackrate=48000`;
   const re=new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`);
   if(re.test(sdp))return sdp.replace(re,(all,p)=>`a=fmtp:${pt} `+p.split(';').filter(x=>!/^(maxaveragebitrate|useinbandfec|usedtx|stereo|maxplaybackrate)=/.test(x.trim())).concat(extra).join(';'));
   return sdp.replace(m[0],m[0]+`\r\na=fmtp:${pt} ${extra}`);
@@ -2548,21 +2640,49 @@ function tuneSenders(){
   /* on a weak network keep the picture smooth (lower sharpness) instead of freezing */
   p.degradationPreference=CALL.screen?'maintain-resolution':bad?'maintain-framerate':'balanced';
   sd.setParameters(p).catch(()=>{});
-  /* the voice always goes first: on a weak network the picture gives way, the voice keeps enough room for itself and its copy */
-  jitterFor(CALL.pc,bad);
-  if(CALL.va){const ap=CALL.va.sender.getParameters();if(ap.encodings&&ap.encodings[0]){ap.encodings[0].maxBitrate=bad?28e3:mid?36e3:48e3;ap.encodings[0].priority='high';ap.encodings[0].networkPriority='high';CALL.va.sender.setParameters(ap).catch(()=>{})}}
+  /* the voice always goes first: on a weak network the picture gives way, the voice keeps enough room for itself and its copy
+     (the jitter buffer and the voice bitrate are tuned per connection by netWatch below) */
+  if(CALL.va){const ap=CALL.va.sender.getParameters();if(ap.encodings&&ap.encodings[0]){ap.encodings[0].maxBitrate=bad?28e3:mid?36e3:S.me.pro?64e3:48e3;ap.encodings[0].priority='high';ap.encodings[0].networkPriority='high';CALL.va.sender.setParameters(ap).catch(()=>{})}}
 }
+/* ---------- netWatch: every 2.5 s, for every live connection (private call, group call, voice channel) ----------
+   • what I HEAR: lost and «patched» (concealed) voice and the jitter → the jitter buffer: deeper only as much as needed
+     (a bit of delay instead of crackles), and back to the minimum when the network is calm — the lowest delay;
+   • what the OTHER side hears from me (their reports, remote-inbound-rtp): their loss and the round trip →
+     my voice bitrate: 48 kbit/s on a good network, 36 on a middling one, 24 on a bad one (with RED and FEC on top,
+     a lower bitrate gets through without gaps where a higher one would be cut). */
+const NW=new WeakMap();
+async function netWatchPc(pc,isCall){if(!pc||pc.connectionState==='closed')return;let st;try{st=await pc.getStats()}catch(e){return}
+  const w=NW.get(pc)||{};let lost=0,recv=0,conc=0,tot=0,jit=0,rl=null,rtt=null;
+  st.forEach(r=>{if(r.type==='inbound-rtp'&&r.kind==='audio'){lost+=r.packetsLost||0;recv+=r.packetsReceived||0;conc+=r.concealedSamples||0;tot+=r.totalSamplesReceived||0;jit=Math.max(jit,r.jitter||0)}
+    if(r.type==='remote-inbound-rtp'&&r.kind==='audio'){if(r.fractionLost!=null)rl=Math.max(rl||0,r.fractionLost);if(r.roundTripTime!=null)rtt=r.roundTripTime}});
+  const p=w.p;w.p={lost,recv,conc,tot};NW.set(pc,w);if(!p)return;
+  const dl=lost-p.lost,dr=recv-p.recv,loss=dl+dr>0?Math.max(0,dl)/(dl+dr):0,cr=tot-p.tot>0?(conc-p.conc)/(tot-p.tot):0;
+  /* the jitter buffer: from what I hear */
+  const need=cr>.06||loss>.06||jit>.05?200:cr>.02||loss>.02||jit>.025?120:jit>.012?60:0;
+  w.jb=need>=(w.jb||0)?need:Math.max(need,(w.jb||0)-40);   /* deeper at once, shallower step by step */
+  try{pc.getReceivers().forEach(r=>{if(!r.track||r.track.kind!=='audio')return;if('jitterBufferTarget' in r)r.jitterBufferTarget=w.jb||null;else if('playoutDelayHint' in r)r.playoutDelayHint=w.jb?w.jb/1000:null})}catch(e){}
+  /* my voice bitrate: from what they report (a private call already does this with its own quality bars) */
+  if(isCall||rl==null)return;const q=rl>.08||(rtt||0)>.6?'bad':rl>.025||(rtt||0)>.3?'mid':'good';
+  if(q===w.q)return;if(q==='good'&&w.q&&(w.good=(w.good||0)+1)<3)return;w.good=0;w.q=q;
+  try{pc.getSenders().forEach(sd=>{if(!sd.track||sd.track.kind!=='audio')return;const ap=sd.getParameters();if(!ap.encodings||!ap.encodings[0])return;
+    ap.encodings[0].maxBitrate=q==='bad'?24e3:q==='mid'?36e3:S.me.pro?64e3:48e3;ap.encodings[0].priority='high';ap.encodings[0].networkPriority='high';sd.setParameters(ap).catch(()=>{})})}catch(e){}}
+setInterval(()=>{if(document.hidden&&!CALL&&!GC&&!VC)return;
+  if(CALL&&CALL.pc)netWatchPc(CALL.pc,true);
+  if(GC&&GC.peers)GC.peers.forEach(p=>netWatchPc(p.pc,false));
+  if(VC&&VC.peers)VC.peers.forEach(p=>netWatchPc(p.pc,false))},2500);
 /* every 2 seconds: round-trip time and lost packets → connection bars and video quality */
 function startStats(){
   clearInterval(CALL.statT);let prev=null,badN=0,goodN=0;
   CALL.statT=setInterval(async()=>{
     if(!CALL||!CALL.pc)return;
-    let rtt=0,lost=0,recv=0;
+    let rtt=0,lost=0,recv=0,rloss=0;
     try{(await CALL.pc.getStats()).forEach(r=>{
       if(r.type==='candidate-pair'&&r.state==='succeeded'&&r.nominated&&r.currentRoundTripTime!=null)rtt=r.currentRoundTripTime;
       if(r.type==='inbound-rtp'&&!r.isRemote){lost+=r.packetsLost||0;recv+=r.packetsReceived||0}
+      if(r.type==='remote-inbound-rtp'&&r.fractionLost!=null)rloss=Math.max(rloss,r.fractionLost);
     })}catch(e){return}
     let loss=0;if(prev){const dl=lost-prev.lost,dr=recv-prev.recv;loss=dl+dr>0?dl/(dl+dr):0}prev={lost,recv};
+    loss=Math.max(loss,rloss);  /* my picture and voice follow what the other side actually receives */
     const q=rtt>.6||loss>.08?'bad':rtt>.3||loss>.03?'mid':'good';
     if(q==='good'){goodN++;badN=0}else{badN++;goodN=0}
     const nq=q==='good'&&goodN<3&&CALL.q!=='good'?CALL.q:q; /* step back up only after 6 s of good network */
@@ -2838,13 +2958,13 @@ async function rcMsg(d){
       /* only someone with Manasenger Pro can take control (the flag comes from the server, it cannot be faked by the other side) */
       if(!(S.users[CALL.peer&&CALL.peer.id]||CALL.peer||{}).pro){rcTx({k:'no',why:'Управление компьютером друга есть только в Manasenger Pro'});return}
       try{const r=await D.rcAsk(nm(CALL.peer));if(!CALL)return;
-        if(r&&r.ok){CALL.rcHost=true;D.onRcEnd&&D.onRcEnd(()=>{if(CALL&&CALL.rcHost){CALL.rcHost=false;rcTx({k:'stop'});renderCall();toast('Управление остановлено')}});rcTx({k:'ok'});renderCall()}
+        if(r&&r.ok){CALL.rcHost=true;D.onRcEnd&&D.onRcEnd(()=>{if(CALL&&CALL.rcHost){CALL.rcHost=false;rcTx({k:'stop'});renderCall();toast('Управление остановлено')}});rcTx({k:'ok',text:!!D.rcText});renderCall()}
         else rcTx({k:'no',why:r&&r.why||'Отклонено'})}catch(e){rcTx({k:'no',why:'Не получилось включить управление'})}
       return}
-    case 'ok':CALL.rcWait=false;CALL.rcCtl=true;rcBind(true);toast('Вы управляете компьютером. Кнопка «Отключить» — вверху',3500);renderCall();return;
+    case 'ok':CALL.rcWait=false;CALL.rcCtl=true;CALL.rcText=!!d.text;rcBind(true);toast(touch?'Вы управляете компьютером: водите пальцем как по тачпаду, касание — клик, два пальца — прокрутка':'Вы управляете компьютером. Кнопка «Отключить» — вверху',4500);renderCall();return;
     case 'no':CALL.rcWait=false;renderCall();toast(d.why||'Отклонено');return;
     case 'stop':if(CALL.rcCtl){rcBind(false);CALL.rcCtl=false;toast('Управление завершено')}if(CALL.rcHost){CALL.rcHost=false;try{window.mnDesktop.rcStop()}catch(e){}}renderCall();return;
-    case 'm':case 'd':case 'u':case 'w':case 'kd':case 'ku':if(CALL.rcHost&&CALL.screen)try{window.mnDesktop.rcInput(d)}catch(e){}return;
+    case 'm':case 'd':case 'u':case 'w':case 'kd':case 'ku':case 't':if(CALL.rcHost&&CALL.screen)try{window.mnDesktop.rcInput(d)}catch(e){}return;
   }
 }
 function rcEnd(quiet){if(!CALL)return;const was=CALL.rcCtl||CALL.rcHost;
@@ -2855,7 +2975,7 @@ function rcEnd(quiet){if(!CALL)return;const was=CALL.rcCtl||CALL.rcHost;
 function rcPos(e){const v=$('#rv');if(!v||!v.videoWidth)return null;const r=v.getBoundingClientRect(),k=Math.min(r.width/v.videoWidth,r.height/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;
   const x=(e.clientX-r.left-(r.width-w)/2)/w,y=(e.clientY-r.top-(r.height-h)/2)/h;if(x<0||y<0||x>1||y>1)return null;return {x:+x.toFixed(4),y:+y.toFixed(4)}}
 const RCB={};
-function rcBind(on){const v=$('#rv');
+function rcBind(on){const v=$('#rv');if(RCB.touchOff)RCB.touchOff();
   if(RCB.v){const o=RCB.v;o.removeEventListener('pointermove',RCB.mv);o.removeEventListener('pointerdown',RCB.dn);o.removeEventListener('pointerup',RCB.up);o.removeEventListener('wheel',RCB.wh);o.removeEventListener('contextmenu',RCB.cm);
     document.removeEventListener('keydown',RCB.kd,true);document.removeEventListener('keyup',RCB.ku,true);cancelAnimationFrame(RCB.raf);o.classList.remove('rc-on');RCB.v=null}
   if(!on||!v)return;
@@ -2870,7 +2990,64 @@ function rcBind(on){const v=$('#rv');
   RCB.kd=e=>{if(mine(e)||!CALL||!CALL.rcCtl)return;e.preventDefault();e.stopPropagation();rcTx({k:'kd',code:e.code})};
   RCB.ku=e=>{if(mine(e)||!CALL||!CALL.rcCtl)return;e.preventDefault();e.stopPropagation();rcTx({k:'ku',code:e.code})};
   v.addEventListener('pointermove',RCB.mv);v.addEventListener('pointerdown',RCB.dn);v.addEventListener('pointerup',RCB.up);v.addEventListener('wheel',RCB.wh,{passive:false});v.addEventListener('contextmenu',RCB.cm);
-  document.addEventListener('keydown',RCB.kd,true);document.addEventListener('keyup',RCB.ku,true);v.classList.add('rc-on');RCB.v=v}
+  document.addEventListener('keydown',RCB.kd,true);document.addEventListener('keyup',RCB.ku,true);v.classList.add('rc-on');RCB.v=v;
+  if(touch)rcTouch(v)}
+/* ---------- control a computer from a phone ----------
+   «Тачпад» (default): the finger moves the pointer like on a laptop touchpad — precise even on a small screen;
+   tap = click, double tap and hold = drag, two fingers = scroll, a two-finger tap = right click.
+   «Касание»: tap exactly where to click, hold = right click, slide = drag.
+   A bar with the keyboard (any language, if Manasenger on the computer is updated), Esc, Tab, Enter, arrows, Ctrl+C/V… */
+function rcTouch(v){
+  const T=new Map(),pos={x:.5,y:.5},mode=()=>store.get('rcmode','pad');let lastTap=0,drag=false,rbNext=false,lp=null,two=null,moved=false,t0=0,pend=null,raf=0;
+  const send=(k,o)=>rcTx(Object.assign({k},o||{}),k==='m');
+  const flush=()=>{raf=0;if(pend){send('m',pend);pend=null}};
+  const moveTo=(x,y)=>{pos.x=Math.min(1,Math.max(0,x));pos.y=Math.min(1,Math.max(0,y));pend={x:+pos.x.toFixed(4),y:+pos.y.toFixed(4)};if(!raf)raf=requestAnimationFrame(flush);dot()};
+  const click=b=>{send('d',{b,x:pos.x,y:pos.y});setTimeout(()=>send('u',{b,x:pos.x,y:pos.y}),40);navigator.vibrate&&navigator.vibrate(8)};
+  const box=()=>{const r=v.getBoundingClientRect(),k=Math.min(r.width/(v.videoWidth||16),r.height/(v.videoHeight||9));return {r,w:(v.videoWidth||16)*k,h:(v.videoHeight||9)*k}};
+  const dotEl=document.createElement('i');dotEl.className='rc-dot';document.body.appendChild(dotEl);
+  function dot(){const {r,w,h}=box();dotEl.style.transform=`translate(${r.left+(r.width-w)/2+pos.x*w-7}px,${r.top+(r.height-h)/2+pos.y*h-7}px)`;dotEl.hidden=mode()!=='pad'}
+  const dn=e=>{if(e.pointerType!=='touch')return;e.preventDefault();e.stopImmediatePropagation();try{v.setPointerCapture(e.pointerId)}catch(x){}
+    T.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY});
+    if(T.size===2){clearTimeout(lp);lp=null;two={t:Date.now(),moved:false};if(drag){send('u',{b:0});drag=false}return}
+    if(T.size>2)return;moved=false;t0=Date.now();
+    if(mode()==='pad'){if(Date.now()-lastTap<300){drag=true;send('d',{b:0,x:pos.x,y:pos.y})}}
+    else{const p=rcPos(e);if(p){moveTo(p.x,p.y);lp=setTimeout(()=>{lp=null;moved=true;click(2)},550)}}};
+  const mv=e=>{if(e.pointerType!=='touch'||!T.has(e.pointerId))return;e.preventDefault();e.stopImmediatePropagation();const t=T.get(e.pointerId),dx=e.clientX-t.x,dy=e.clientY-t.y;t.x=e.clientX;t.y=e.clientY;
+    if(T.size===2){if(two)two.moved=two.moved||Math.abs(e.clientX-t.x0)+Math.abs(e.clientY-t.y0)>10;if(Math.abs(dy)+Math.abs(dx)>0)send('w',{dx:Math.round(-dx*2.2),dy:Math.round(-dy*2.2)});return}
+    if(T.size>2)return;if(Math.abs(e.clientX-t.x0)+Math.abs(e.clientY-t.y0)>8){moved=true;clearTimeout(lp);lp=null}
+    if(mode()==='pad'){const {w,h}=box(),sp=Math.hypot(dx,dy),acc=sp>18?2.4:sp>8?1.7:1.15;moveTo(pos.x+dx*acc/w,pos.y+dy*acc/h)}
+    else if(moved){const p=rcPos(e);if(!p)return;if(!drag){drag=true;send('d',{b:0,x:pos.x,y:pos.y})}moveTo(p.x,p.y)}};
+  const up=e=>{if(e.pointerType!=='touch'||!T.has(e.pointerId))return;e.preventDefault();e.stopImmediatePropagation();T.delete(e.pointerId);
+    if(two){if(!T.size){if(!two.moved&&Date.now()-two.t<300)click(2);two=null}return}
+    clearTimeout(lp);const quick=Date.now()-t0<300;
+    if(drag){send('u',{b:0,x:pos.x,y:pos.y});drag=false;lastTap=0;return}
+    if(lp===null&&mode()!=='pad'&&moved)return;lp=null;
+    if(!moved&&quick){click(rbNext?2:0);if(rbNext){rbNext=false;rcBarDraw()}lastTap=Date.now()}};
+  for(const [k,f] of [['pointerdown',dn],['pointermove',mv],['pointerup',up],['pointercancel',up]])v.addEventListener(k,f,{capture:true,passive:false});
+  v.style.touchAction='none';
+  /* the bar with keys */
+  const bar=document.createElement('div');bar.className='rc-bar glass';document.body.appendChild(bar);
+  const kb=document.createElement('input');kb.className='rc-kb';kb.setAttribute('autocapitalize','off');kb.setAttribute('autocomplete','off');kb.setAttribute('autocorrect','off');kb.value='\u200b';document.body.appendChild(kb);
+  const key=(code,mods=[])=>{for(const m of mods)send('kd',{code:m});send('kd',{code});send('ku',{code});for(const m of mods.slice().reverse())send('ku',{code:m})};
+  const ASC={' ':'Space','-':'Minus','=':'Equal','.':'Period',',':'Comma','/':'Slash',';':'Semicolon',"'":'Quote'};
+  const typeText=t=>{if(!t)return;if(CALL.rcText){const parts=t.split('\n');parts.forEach((x,i)=>{if(x)send('t',{s:x.slice(0,200)});if(i<parts.length-1)key('Enter')});return}
+    for(const ch of t){if(/[a-z]/.test(ch))key('Key'+ch.toUpperCase());else if(/[A-Z]/.test(ch))key('Key'+ch,['ShiftLeft']);else if(/\d/.test(ch))key('Digit'+ch);else if(ch==='\n')key('Enter');else if(ASC[ch])key(ASC[ch]);
+      else{toast('Чтобы печатать по-русски, обновите Manasenger на компьютере собеседника',3500);break}}};
+  let comp=false;kb.addEventListener('compositionstart',()=>comp=true);
+  /* the field always keeps one invisible character: if it disappeared, the person pressed ⌫ */
+  const take=()=>{const val=kb.value;if(!val.includes('\u200b'))key('Backspace');typeText(val.replace(/\u200b/g,''));kb.value='\u200b'};
+  kb.addEventListener('compositionend',()=>{comp=false;take()});
+  kb.addEventListener('input',()=>{if(!comp)take()});
+  kb.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();key('Enter')}else if(e.key==='Backspace'&&kb.value==='\u200b'){e.preventDefault();key('Backspace')}});
+  function rcBarDraw(){const m=mode();bar.innerHTML=[['mode',m==='pad'?'🖲 Тачпад':'👆 Касание'],['kb','⌨️'],['rb',rbNext?'🖱 ПКМ ✓':'🖱 ПКМ'],['Escape','Esc'],['Tab','Tab'],['Enter','⏎'],['Backspace','⌫'],['ArrowLeft','←'],['ArrowUp','↑'],['ArrowDown','↓'],['ArrowRight','→'],['c:KeyC','Ctrl+C'],['c:KeyV','Ctrl+V'],['c:KeyZ','Ctrl+Z'],['c:KeyA','Ctrl+A'],['a:Tab','Alt+Tab'],['MetaLeft','⊞ Win'],['stop','✕']].map(([k,n])=>`<button data-k="${k}" class="${k==='stop'?'bad':''}">${n}</button>`).join('')}
+  bar.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();const k=b.dataset.k;
+    if(k==='mode'){store.set('rcmode',mode()==='pad'?'touch':'pad');toast(mode()==='pad'?'Тачпад: палец двигает указатель':'Касание: нажимайте прямо туда, куда нужно',2500);dot()}
+    else if(k==='kb'){kb.focus();kb.click()}else if(k==='rb')rbNext=!rbNext;else if(k==='stop'){rcEnd()}
+    else if(k.startsWith('c:'))key(k.slice(2),['ControlLeft']);else if(k.startsWith('a:'))key(k.slice(2),['AltLeft']);else key(k);
+    rcBarDraw()});
+  rcBarDraw();dot();const rz=()=>dot();window.addEventListener('resize',rz);
+  RCB.touchOff=()=>{for(const [k,f] of [['pointerdown',dn],['pointermove',mv],['pointerup',up],['pointercancel',up]])v.removeEventListener(k,f,{capture:true});v.style.touchAction='';
+    if(drag)send('u',{b:0});bar.remove();kb.remove();dotEl.remove();window.removeEventListener('resize',rz);RCB.touchOff=null}}
 function attachRemote(){
   const v=$('#rv'),a=$('#ra');
   if(a&&a.srcObject!==CALL.remote){a.srcObject=CALL.remote;a.play().catch(()=>{});setTimeout(applySpeaker,200)}
@@ -2898,7 +3075,7 @@ function renderCall(){
      btn('c-pad','pad','','','Саундпад — смешные звуки')+
      (touch&&CALL.cam?btn('c-flip','flip','','','Сменить камеру'):'')+
      (canShare()?btn('c-screen','screen',CALL.screen?'on':'','',CALL.screen?'Остановить демонстрацию':'Демонстрация экрана'):'')+
-     (st==='active'&&CALL.rs.screen&&CALL.rs.rcOk&&!touch?btn('c-rc','mouse',(CALL.rcCtl?'on':CALL.rcWait?'wait':'')+(S.me.pro?'':' prolk'),'',CALL.rcCtl?'Отдать управление обратно':S.me.pro?'Запросить управление компьютером':'Управление компьютером — Pro'):'')+
+     (st==='active'&&CALL.rs.screen&&CALL.rs.rcOk?btn('c-rc','mouse',(CALL.rcCtl?'on':CALL.rcWait?'wait':'')+(S.me.pro?'':' prolk'),'',CALL.rcCtl?'Отдать управление обратно':S.me.pro?'Запросить управление компьютером':'Управление компьютером — Pro'):'')+
      (st==='active'?btn('c-pop','pip','','','Окно поверх других приложений'):'')+
      btn('c-min','min','','','Свернуть')+
      btn('c-end','end','end','','Завершить');
@@ -4038,13 +4215,7 @@ document.addEventListener('click',async e=>{
     case 'ginvx':{const ib=$('#gameInv');if(ib)ib.remove();break}
     case 'gshow':gameOpen();break;
     case 'ghide':gameClose(false);break;
-    case 'gmenu':{const v=S.game;if(!v)break;sheet(`<h2>${GAME_INFO[v.kind].e} ${esc(v.name)}</h2><p class="hint">Код комнаты: <b>${esc(v.id)}</b></p>
-      <div class="adm-acts">${v.st==='lobby'?'<button class="row" data-act="ginv"><span class="adm-ic">➕</span><span class="mid"><span class="nm">Пригласить друзей</span></span></button>':''}
-      <button class="row" data-act="grules"><span class="adm-ic">📖</span><span class="mid"><span class="nm">Правила</span></span></button>
-      <button class="row" data-act="gsnd"><span class="adm-ic">🔊</span><span class="mid"><span class="nm">Звуки: ${store.get('gsnd','on')==='off'?'выключены':'включены'}</span></span></button>
-      <div class="set-row"><span class="mid"><b>🎨 Графика</b><small>${G3?['Экономная','Обычная','Высокая'][G3.level()]+' сейчас':'Без 3D'}</small></span></div><div class="seg">${[['auto','Авто'],['low','Экономная'],['high','Высокая'],['off','Без 3D']].map(([k,n])=>`<button class="${store.get('gq','auto')===k?'on':''}" data-act="gq" data-v="${k}">${n}</button>`).join('')}</div>
-      ${v.host===S.me.id?'<button class="row bad" data-act="gend"><span class="adm-ic">⏹</span><span class="mid"><span class="nm">Завершить игру для всех</span></span></button>':''}
-      <button class="row bad" data-act="gleave"><span class="adm-ic">🚪</span><span class="mid"><span class="nm">Выйти из игры</span></span></button></div>`);break}
+    case 'gmenu':gMenuSheet();break;
     case 'grules':{const v=S.game;if(v)sheet(`<h2>📖 ${esc(GAME_INFO[v.kind].n)}</h2><p>${esc(GAME_INFO[v.kind].d)}</p><div class="btns"><button class="gbtn primary" data-act="gshow">К игре</button></div>`);break}
     case 'ginv':gameInvite();break;
     case 'ginvto':{try{await api('/api/game/invite',{id:S.game.id,uid:id});toast('Приглашение отправлено ✉️');el.disabled=true}catch(err){toast(err.message)}break}
@@ -4058,7 +4229,23 @@ document.addEventListener('click',async e=>{
     case 'gemote':{S.gemobar=false;gameDraw();try{await api('/api/game/emote',{id:S.game.id,e:el.dataset.v})}catch(err){toast(err.message)}break}
     case 'gsnd':{store.set('gsnd',store.get('gsnd','on')==='off'?'on':'off');toast(store.get('gsnd','on')==='off'?'Звуки игры выключены':'Звуки игры включены');closeLayer();break}
     case 'gq':{store.set('gq',el.dataset.v);if(G3){G3.destroy();G3=null}closeLayer();gameOpen();toast('Графика: '+el.textContent);break}
-    case 'gcell':gamePick({kind:'cell',b:el.dataset.b,x:+el.dataset.x,y:+el.dataset.y});break;
+    case 'gcell':if(S.cbDrag&&Date.now()-S.cbDrag<450)break;gamePick({kind:'cell',b:el.dataset.b,x:+el.dataset.x,y:+el.dataset.y});break;
+    case 'gstats':{if(!S.me.pro){proSheet('Игровая статистика — в Manasenger Pro');break}
+      try{const r=await api('/api/game/stats');const L=r.list||[],N=L.reduce((a,x)=>a+x.n,0),Wn=L.reduce((a,x)=>a+x.w,0),best=L.filter(x=>x.n>=3).sort((a,b)=>b.w/b.n-a.w/a.n)[0];
+        sheet(`<h2>🏆 Моя статистика</h2>${!L.length?'<p class="hint">Пока нет сыгранных партий — сыграйте с друзьями или с ботом!</p>':`
+          <div class="gs-top"><div><b>${N}</b><small>партий</small></div><div><b>${Wn}</b><small>побед</small></div><div><b>${N?Math.round(Wn/N*100):0}%</b><small>побед</small></div></div>
+          ${best?`<p class="hint">Лучше всего получается: <b>${GAME_INFO[best.kind]?GAME_INFO[best.kind].e:''} ${esc(best.name)}</b></p>`:''}
+          <div class="gs-list">${L.map(x=>`<div class="gs-row"><span class="gs-e">${GAME_INFO[x.kind]?GAME_INFO[x.kind].e:'🎮'}</span><span class="mid"><b>${esc(x.name)}</b><small>${x.n} парт. · ${x.w} побед${x.b?` · ${x.b} над ботами`:''}</small></span><span class="gs-bar"><i style="width:${x.n?Math.round(x.w/x.n*100):0}%"></i></span><em>${x.n?Math.round(x.w/x.n*100):0}%</em></div>`).join('')}</div>`}
+          <div class="btns"><button class="gbtn" data-act="games">К играм</button></div>`)}catch(err){toast(err.message)}break}
+    case 'gview':{const v=S.game;if(!v)break;const to3=!G3;store.set('gv:'+v.kind,to3?'3d':'2d');if(to3&&store.get('gq','auto')==='off')store.set('gq','auto');
+      if(G3){G3.destroy();G3=null}closeLayer();S.gsel=null;gameOpen();toast(to3?'Включено 3D':'Включено 2D',1400);break}
+    case 'cbt':if(!cbOk(el.dataset.v)){proSheet('Премиум-стили досок — в Manasenger Pro');break}store.set('cbt',el.dataset.v);if(G3)G3.refresh();gameDraw();if(el.closest('.sheet'))gMenuSheet();break;
+    case 'cbs':if(!cbOk(el.dataset.v)){proSheet('Неоновые фигуры — в Manasenger Pro');break}store.set('cbs',el.dataset.v);gameDraw();if(el.closest('.sheet'))gMenuSheet();break;
+    case 'cbflip':S.gflip=!S.gflip;closeLayer();gameDraw();break;
+    case 'gbot':{try{gameSet(await api('/api/game/bot',{id:S.game.id,lvl:el.dataset.v}))}catch(err){toast(err.message)}break}
+    case 'gbotq':{if(!S.me.pro){proSheet('Создавать игры с друзьями и ботами можно с Manasenger Pro');break}const k=el.dataset.v;
+      try{let v=await api('/api/game/new',{kind:k});const n={uno:2,durak:2,poker:3,liar:2}[k]||1;for(let i=0;i<n;i++)v=await api('/api/game/bot',{id:v.id,lvl:'normal'});
+        if(v.players.length>=v.min)v=await api('/api/game/start',{id:v.id});gameOpen(v)}catch(err){toast(err.message)}break}
     case 'ghold':gAct('hold',{i:+el.dataset.v});break;
     case 'gresign':if(confirm('Сдаться?'))gAct('resign');break;
     case 'gpromo':{const P=S.gpromo;S.gpromo=null;if(P)gAct('move',{from:P.from,to:P.to,promo:el.dataset.v});break}

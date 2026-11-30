@@ -114,9 +114,13 @@ let DGEO=null;
 function die(red){if(!DGEO){DGEO=new T.BoxGeometry(.62,.62,.62)}const faces=[3,4,1,6,2,5].map(n=>new T.MeshPhysicalMaterial({map:pipTex(n,red),roughness:.3,clearcoat:.5}));
   const m=new T.Mesh(DGEO,faces);m.castShadow=true;return m}
 const DIE_Q={1:new T.Euler(0,0,0),6:new T.Euler(Math.PI,0,0),2:new T.Euler(-Math.PI/2,0,0),5:new T.Euler(Math.PI/2,0,0),3:new T.Euler(0,0,Math.PI/2),4:new T.Euler(0,0,-Math.PI/2)};
-function boardTex(style,n){return texOf('board:'+style+n,(g,W)=>{
-  if(style==='chess'||style==='chk'){const f=W*.06,c=(W-2*f)/8;g.fillStyle='#4a2c17';g.fillRect(0,0,W,W);for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=(x+y)%2?'#ecd9b4':'#8a5a35';g.fillRect(f+x*c,f+(7-y)*c,c,c)}
-    g.fillStyle='#e8d3a6';g.font=`700 ${f*.55}px system-ui`;g.textAlign='center';g.textBaseline='middle';for(let i=0;i<8;i++){g.fillText('abcdefgh'[i],f+i*c+c/2,W-f/2);g.fillText(String(i+1),f/2,f+(7-i)*c+c/2)}}
+/* board colours: light square, dark square, frame, letters — the same themes as the flat 2D board */
+const THEMES={wood:['#ecd9b4','#8a5a35','#4a2c17','#e8d3a6'],green:['#eeeed2','#769656','#2f3e24','#eeeed2'],blue:['#dee3e6','#8ca2ad','#33454f','#dee3e6'],
+  brown:['#f0d9b5','#b58863','#5a3a22','#f0d9b5'],purple:['#efeaf7','#8877b7','#3b3258','#efeaf7'],grey:['#e6e6e6','#9a9a9a','#3a3a3a','#e6e6e6'],coral:['#fbe3d6','#d77a61','#5e2f24','#fbe3d6'],night:['#4b5468','#262c3a','#12151d','#9aa4ba']};
+let THEME='wood';
+function boardTex(style,n){const TH=THEMES[THEME]||THEMES.wood;return texOf('board:'+style+n+((style==='chess'||style==='chk')?THEME:''),(g,W)=>{
+  if(style==='chess'||style==='chk'){const f=W*.06,c=(W-2*f)/8;g.fillStyle=TH[2];g.fillRect(0,0,W,W);for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=(x+y)%2?TH[0]:TH[1];g.fillRect(f+x*c,f+(7-y)*c,c,c)}
+    g.fillStyle=TH[3];g.font=`700 ${f*.55}px system-ui`;g.textAlign='center';g.textBaseline='middle';for(let i=0;i<8;i++){g.fillText('abcdefgh'[i],f+i*c+c/2,W-f/2);g.fillText(String(i+1),f/2,f+(7-i)*c+c/2)}}
   else if(style==='go'){g.fillStyle='#d9a75f';g.fillRect(0,0,W,W);const m=W*.06,c=(W-2*m)/(n-1);g.strokeStyle='#3a2a14';g.lineWidth=2;for(let i=0;i<n;i++){g.beginPath();g.moveTo(m+i*c,m);g.lineTo(m+i*c,W-m);g.stroke();g.beginPath();g.moveTo(m,m+i*c);g.lineTo(W-m,m+i*c);g.stroke()}
     for(const [x,y] of [[3,3],[11,3],[7,7],[3,11],[11,11]]){g.beginPath();g.arc(m+x*c,m+y*c,5,0,Math.PI*2);g.fillStyle='#3a2a14';g.fill()}}
   else if(style==='ttt'){g.fillStyle='#141a2b';g.fillRect(0,0,W,W);g.strokeStyle='#8fa6ff';g.shadowColor='#5b7bff';g.shadowBlur=18;g.lineWidth=10;g.lineCap='round';for(const i of [1,2]){g.beginPath();g.moveTo(W*i/3,W*.06);g.lineTo(W*i/3,W*.94);g.stroke();g.beginPath();g.moveTo(W*.06,W*i/3);g.lineTo(W*.94,W*i/3);g.stroke()}}
@@ -166,10 +170,14 @@ const LITE=new WeakMap();
 function toLite(m){if(!m||m.isMeshBasicMaterial||m.isMeshLambertMaterial||m.isPointsMaterial||m.isSpriteMaterial)return m;let l=LITE.get(m);if(l)return l;
   l=new T.MeshLambertMaterial({color:m.color,map:m.map||null,emissive:m.emissive||new T.Color(0),emissiveIntensity:m.emissiveIntensity||1,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,visible:m.visible});
   LITE.set(m,l);return l}
-export function quality(q){if(q==='low')return 0;if(q==='high')return 2;const ua=navigator.userAgent||'',cores=navigator.hardwareConcurrency||4,mem=navigator.deviceMemory||4,mob=/Android|iPhone|iPad|Mobi/i.test(ua);
+export function quality(q){if(q==='low')return 0;if(q==='mid')return 1;if(q==='high')return 2;const ua=navigator.userAgent||'',cores=navigator.hardwareConcurrency||4,mem=navigator.deviceMemory||4,mob=/Android|iPhone|iPad|Mobi/i.test(ua);
   if(cores<=4||mem<=3)return 0;if(mob)return 1;return cores>=8?2:1}
 export function mount(wrap,opts={}){
-  let LV=quality(opts.quality);LOW=LV===0;
+  let LV=quality(opts.quality);
+  /* textures are cached per page: after a change of quality draw them again in the right size */
+  if(LOW!==(LV===0)){for(const t of TEX.values())t.dispose();TEX.clear()}LOW=LV===0;
+  /* the device lowers the quality by itself only in «Авто»: a quality the user chose stays as chosen */
+  const AUTO=!opts.quality||opts.quality==='auto';THEME=(opts.theme&&opts.theme())||THEME;
   const renderer=new T.WebGLRenderer({antialias:LV>0,alpha:false,powerPreference:LV===0?'low-power':'high-performance',stencil:false});
   renderer.setPixelRatio(LV===0?1:LV===1?Math.min(1.5,window.devicePixelRatio||1):Math.min(2,window.devicePixelRatio||1));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
   renderer.shadowMap.enabled=LV>0;renderer.shadowMap.type=LV===2?T.PCFSoftShadowMap:T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;ANISO=Math.min(8,renderer.capabilities.getMaxAnisotropy());
@@ -384,14 +392,14 @@ export function mount(wrap,opts={}){
       const k=1.2;ch.position.set(s.x*k,0,s.z*k);ch.lookAt(0,0,0);lite(ch);world.add(ch);W.chairs.push(ch)}}
   /* ---- the boards ---- */
   function cellXZ(B,x,y){if(B.flip){x=B.w-1-x;y=B.h-1-y}return [B.ox+(x-(B.w-1)/2)*B.cell,B.oz-(y-(B.h-1)/2)*B.cell]}
-  function boardBase(B){const W=world.userData;let o=W.boards.get(B.id);if(o&&o.userData.style===B.style)return o;if(o){world.remove(o);W.boards.delete(B.id)}
-    o=new T.Group();o.userData.style=B.style;
+  function boardBase(B){const W=world.userData,sk=B.style+THEME;let o=W.boards.get(B.id);if(o&&o.userData.style===sk)return o;if(o){world.remove(o);W.boards.delete(B.id)}
+    o=new T.Group();o.userData.style=sk;
     if(B.style==='c4'){const fw=7*B.cell,fh=6*B.cell,tex=c4FrameTex();const fm=new T.MeshStandardMaterial({map:tex,alphaTest:.5,side:T.DoubleSide,roughness:.4,metalness:.1});
       for(const z of [-.17,.17]){const pl=new T.Mesh(new T.PlaneGeometry(fw,fh),fm);pl.position.set(0,fh/2+.15,z);pl.castShadow=true;o.add(pl)}
       for(const sx of [-1,1]){const leg=new T.Mesh(new T.BoxGeometry(.3,fh+1,1.4),new T.MeshStandardMaterial({color:'#1a4fb3',roughness:.4}));leg.position.set(sx*(fw/2+.15),(fh+1)/2-.5,0);o.add(leg)}
       const tray=new T.Mesh(new T.BoxGeometry(fw+.6,.12,.6),new T.MeshStandardMaterial({color:'#1a4fb3'}));tray.position.y=.06;o.add(tray)}
     else{const size=B.style==='go'?(B.w-1)*B.cell/0.88:B.style==='chess'||B.style==='chk'?B.w*B.cell/0.88:B.style==='sea'?B.w*B.cell/0.92:B.w*B.cell;
-      const mats=[0,1,2,3,4,5].map(i=>i===2?new T.MeshStandardMaterial({map:boardTex(B.style,B.w),roughness:B.style==='ttt'?.6:.45}):new T.MeshStandardMaterial({color:B.style==='sea'?'#0c3d66':B.style==='ttt'?'#0d1220':B.style==='rev'?'#0d3a20':'#4a2c17',roughness:.5}));
+      const mats=[0,1,2,3,4,5].map(i=>i===2?new T.MeshStandardMaterial({map:boardTex(B.style,B.w),roughness:B.style==='ttt'?.6:.45}):new T.MeshStandardMaterial({color:B.style==='sea'?'#0c3d66':B.style==='ttt'?'#0d1220':B.style==='rev'?'#0d3a20':(THEMES[THEME]||THEMES.wood)[2],roughness:.5}));
       const bx=new T.Mesh(new T.BoxGeometry(size,.2,size),mats);bx.position.y=-.1;bx.receiveShadow=true;o.add(bx);
       o.userData.size=size}
     o.position.set(B.style==='c4'?B.ox:0,0,B.style==='c4'?B.oz:0);if(B.style!=='c4'){o.position.set(B.ox,0,B.oz);if(B.flip)o.rotation.y=Math.PI}
@@ -550,13 +558,13 @@ export function mount(wrap,opts={}){
     if(moving||wake>0){renderer.shadowMap.needsUpdate=true;for(const L of LAB){tmpP.copy(L.p).project(cam);L.el.style.left=(tmpP.x+1)/2*100+'%';L.el.style.top=(1-tmpP.y)/2*100+'%'}}
     renderer.render(scene,cam);
     /* a phone that can't keep up switches itself to the light mode */
-    if(moving&&LV>0&&lastR){slow+=now-lastR;slowN++;if(slowN>=50){if(slow/slowN>45){LV=0;renderer.setPixelRatio(1);renderer.shadowMap.enabled=false;scene.traverse(o=>{if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(toLite):toLite(o.material)});size();if(opts.onSlow)opts.onSlow()}slow=0;slowN=0}}
+    if(AUTO&&moving&&LV>0&&lastR&&now-lastR<250){slow+=now-lastR;slowN++;if(slowN>=50){if(slow/slowN>45){LV=0;renderer.setPixelRatio(1);renderer.shadowMap.enabled=false;scene.traverse(o=>{if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(toLite):toLite(o.material)});size();if(opts.onSlow)opts.onSlow()}slow=0;slowN=0}}
     lastR=now;
   }
   raf=requestAnimationFrame(frame);
 
   return {
-    set(v){V=v;setWorld(v.kind);if(world.userData.kind!=='bunker')sync();else{labels.innerHTML='';LAB.length=0}kick()},
+    set(v){V=v;const th=(opts.theme&&opts.theme())||'wood';if(th!==THEME){THEME=th}setWorld(v.kind);if(world.userData.kind!=='bunker')sync();else{labels.innerHTML='';LAB.length=0}kick()},
     level(){return LV},
     refresh(){sync();kick()},
     destroy(){alive=false;cancelAnimationFrame(raf);clearObjs();if(ro)ro.disconnect();if(world)disposeTree(world);for(const c of cards.values())c.traverse(x=>{if(x.material&&x.material!==EDGE)x.material.dispose()});cards.clear();

@@ -446,5 +446,7 @@ TIMER.mafia=r=>{const g=r.g;if(g.phase==='night')return {who:g.alive.filter(p=>{
 TIMER.spy=r=>{const g=r.g;if(g.vote)return {who:r.players.filter(p=>p!==g.vote.t&&!g.vote.yes.includes(p)&&!g.vote.no.includes(p)),ms:30e3,run:()=>{log(r,'⏰ Не все проголосовали — обвинение снято');g.vote=null}};
   return {who:[],ms:Math.max(0,g.ends-Date.now()),run:()=>{r.st='end';g.win='spy';g.why=`Время вышло — шпион ${nm(g.spy)} не пойман`;log(r,'🕵️ '+g.why)}}};
 
-return {KINDS,RULES,VIEW,LEAVE,TIMER};
+/* what the bots (bots.js) need to think: the same rule functions the server uses */
+const AI={rvFlips,rvMoves,ckCaps,ckLegal,chApply,chLegal,attacked,kingAt,best7,bjVal,yScore,YC,lrOk};
+return {KINDS,RULES,VIEW,LEAVE,TIMER,AI};
 };
