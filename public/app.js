@@ -126,6 +126,19 @@ function proDraw(why){
 const GAME_INFO={
   uno:{e:'🎴',n:'Уно',p:'2–10 игроков',d:'Кладите карту того же цвета, числа или символа. «Пропуск», «Разворот», «+2», «Выбор цвета» и «+4» с правом оспорить. Осталась одна карта — жмите «УНО!», иначе поймают и дадут +2. Играем до 500 очков.'},
   durak:{e:'🃏',n:'Дурак подкидной',p:'2–6 игроков',d:'36 карт, по 6 на руки, козырь — нижняя карта колоды. Первым ходит тот, у кого младший козырь. Подкидывать могут все, кроме отбивающегося, — только карты тех достоинств, что уже на столе. Остался с картами последним — дурак.'},
+  chess:{e:'♟️',n:'Шахматы',p:'2 игрока',d:'Классические правила: шах и мат, рокировка, взятие на проходе, превращение пешки. Ничья — пат, 50 ходов, троекратное повторение, мало фигур.'},
+  checkers:{e:'⚪',n:'Шашки',p:'2 игрока',d:'Русские шашки: бить обязательно, в том числе назад; дамка ходит и бьёт на любое расстояние; бить несколько шашек подряд одной.'},
+  sea:{e:'🚢',n:'Морской бой',p:'2 игрока',d:'Поле 10×10: один 4-палубный, два 3-палубных, три 2-палубных, четыре 1-палубных. Корабли не касаются. Попал — стреляй ещё.'},
+  poker:{e:'♠️',n:'Покер (Холдем)',p:'2–8 игроков',d:'Техасский холдем: 2 карты на руки, 5 на стол. Блайнды, чек, колл, рейз, олл-ин, побочные банки. Побеждает тот, кто заберёт все фишки.'},
+  bj:{e:'🂡',n:'Блэкджек',p:'1–7 игроков',d:'Набери ближе к 21, чем дилер, и не перебери. Блэкджек платит 3:2, дабл, сплит. Дилер берёт до 17.'},
+  mafia:{e:'🕶',n:'Мафия',p:'5–16 игроков',d:'Мафия, дон, доктор, комиссар и мирные. Ночью мафия убивает, доктор лечит, комиссар проверяет. Днём город голосует. Ведущий — Manasenger.'},
+  spy:{e:'🕵️',n:'Шпион',p:'3–12 игроков',d:'Все знают локацию, кроме шпиона. Задавайте друг другу вопросы, вычисляйте шпиона. Шпион может назвать локацию и выиграть.'},
+  reversi:{e:'⚫',n:'Реверси',p:'2 игрока',d:'Ставьте фишку так, чтобы зажать фишки соперника между своими — они перевернутся. У кого больше фишек в конце — победил.'},
+  c4:{e:'🔴',n:'Четыре в ряд',p:'2 игрока',d:'Бросайте фишки в столбцы. Первым собери четыре в ряд — по горизонтали, вертикали или диагонали.'},
+  yacht:{e:'🎲',n:'Покер на костях',p:'1–6 игроков',d:'5 костей, до 3 бросков за ход. Заполните 13 строк: от единиц до «Генерала» (пять одинаковых). Бонус 35 за верх ≥ 63.'},
+  liar:{e:'🎰',n:'Лжец',p:'2–6 игроков',d:'У всех кости под стаканом. Делайте ставки на то, сколько костей с числом на столе, или говорите «Не верю!». Единицы — джокеры.'},
+  gomoku:{e:'⚫',n:'Гомоку',p:'2 игрока',d:'Японские «пять в ряд» на доске 15×15. Чёрные ходят первыми. Первым выстрой пять камней в линию.'},
+  ttt:{e:'❌',n:'Крестики-нолики',p:'2 игрока',d:'Классика 3×3: три в ряд — победа.'},
   bunker:{e:'☢️',n:'Бункер',p:'4–16 игроков',d:'Катастрофа, а в бункере мест только на половину. У каждого — тайная анкета: профессия, биология, здоровье, хобби, багаж, факты, фобия и особое условие. Каждый раунд открываете по карте, спорите и голосуете, кто не попадёт в бункер.'},
 };
 let G3=null,G3L=null;
@@ -160,9 +173,16 @@ async function gameOpen(v){
   scr.hidden=false;document.body.classList.add('in-game');gamePill();gameDraw();
   if(!G3&&!isLite()){try{await g3Load();if(!G3&&$('#g3d')&&window.GAMES3D){G3=window.GAMES3D.mount($('#g3d'),{
       onPick:gamePick,playable:gamePlayable,selected:null,
-      seatActive:(v,id)=>{const g=v.g||{};return v.kind==='uno'?g.cur===id:v.kind==='durak'?(g.def===id||g.att===id):false},
+      sel:()=>S.gsel,night:()=>S.game&&S.game.kind==='mafia'&&S.game.g&&S.game.g.phase==='night',
+      seatOut:(v,id)=>v.kind==='mafia'&&v.g&&!v.g.alive.includes(id),
+      seatActive:(v,id)=>{const g=v.g||{};return v.kind==='uno'?g.cur===id:v.kind==='durak'?(g.def===id||g.att===id):['poker','yacht','liar'].includes(v.kind)?g.cur===id:v.kind==='bj'?g.cur===id:false},
       seatTag:(v,id)=>{const g=v.g||{};if(v.kind==='uno'){return (g.uno&&g.uno[id]&&g.counts&&g.counts[id]===1?'<em>УНО!</em>':'')+(g.score?`<small>${g.score[id]||0} оч.</small>`:'')}
-        if(v.kind==='durak'){return g.def===id?'<em>отбивается</em>':g.att===id?'<em>ходит</em>':(g.out||[]).includes(id)?'<em>вышел</em>':''}return ''},
+        if(v.kind==='durak'){return g.def===id?'<em>отбивается</em>':g.att===id?'<em>ходит</em>':(g.out||[]).includes(id)?'<em>вышел</em>':''}
+        if(v.kind==='poker')return `<i>${g.chips[id]||0}</i>${(g.folded||[]).includes(id)?'<em>пас</em>':(g.allin||[]).includes(id)?'<em>олл-ин</em>':g.bet&&g.bet[id]?`<small>ставка ${g.bet[id]}</small>`:''}${g.btn===id?'<em>Д</em>':''}`;
+        if(v.kind==='bj')return `<i>${g.chips[id]||0}</i>${g.vals&&g.vals[id]?`<small>${g.vals[id].join('/')}</small>`:''}${g.res&&g.res[id]!=null?`<em>${g.res[id]>0?'+':''}${g.res[id]}</em>`:''}`;
+        if(v.kind==='yacht')return `<i>${g.tot[id]||0}</i>`;if(v.kind==='liar')return `<i>🎲 ${g.n[id]||0}</i>`;
+        if(v.kind==='mafia')return g.alive.includes(id)?(g.phase==='vote'&&g.voted.includes(id)?'<em>✓</em>':''):'<em>☠</em>';
+        return ''},
       alarm:()=>S.game&&S.game.g&&S.game.g.phase==='vote'});
     G3.opts=1;gameDraw()}}catch(e){gameDraw()}}
 }
@@ -179,6 +199,8 @@ function gamePlayable(v){const g=v.g;if(!g||!g.hand)return [];
     if(g.table.length>=g.limit)return [];return g.hand.filter(c=>ranks.has(c.r)).map(c=>c.id)}
   return []}
 function gamePick(p){const v=S.game;if(!v||!v.g)return;const g=v.g;
+  if(p.kind==='cell')return gBoardPick(p);
+  if(p.kind==='die'){if(v.kind==='yacht')gAct('hold',{i:p.i});return}
   if(p.kind==='deck'){if(v.kind==='uno'&&g.cur===S.me.id&&!g.drew&&!g.pend)gAct('draw');return}
   if(p.kind==='slot'){if(v.kind==='durak'&&g.def===S.me.id){S.gslot=p.i;toast('Выбрана карта для отбоя — теперь нажмите свою карту',1800)}return}
   if(p.kind==='hand')gameCard(p.id);
@@ -210,11 +232,112 @@ function gameDraw(){
     </div>`;
   }else if(v.kind==='uno')body=gUno(v,g);
   else if(v.kind==='durak')body=gDurak(v,g);
+  else if(DUEL.has(v.kind))body=gDuel(v,g);
+  else if(v.kind==='poker')body=gPoker(v,g);else if(v.kind==='bj')body=gBJ(v,g);else if(v.kind==='yacht')body=gYacht(v,g);else if(v.kind==='liar')body=gLiar(v,g);
+  else if(v.kind==='mafia')body=gMafia(v,g);else if(v.kind==='spy')body=gSpy(v,g);
   else body=gBunker(v,g);
   hud.className='ghud k-'+v.kind+' st-'+v.st+(G3?'':' flat');
-  hud.innerHTML=gTop(v)+body+(v.kind!=='bunker'?gLog(v):'');
+  hud.innerHTML=gTop(v)+body+(!['bunker','mafia','spy'].includes(v.kind)?gLog(v):'');
+  clearInterval(gameDraw.ti);if(v.kind==='spy'&&v.st==='play')gameDraw.ti=setInterval(()=>{const e=document.querySelector('.spy-t');if(!e)return clearInterval(gameDraw.ti);const l=Math.max(0,Math.round((+e.dataset.ends-Date.now())/1000));e.textContent='⏱ '+Math.floor(l/60)+':'+String(l%60).padStart(2,'0')},1000);
   gamePill();
 }
+/* ---------- the new games: buttons and panels over the 3D scene ---------- */
+const DUEL=new Set(['ttt','gomoku','c4','reversi','checkers','chess','sea']);
+const SIDE={ttt:['✕','◯'],gomoku:['⚫ чёрные','⚪ белые'],c4:['🔴 красные','🟡 жёлтые'],reversi:['⚫ чёрные','⚪ белые'],checkers:['⚪ белые','⚫ чёрные'],chess:['♔ белые','♚ чёрные'],sea:['','']};
+function gDuelEnd(v,g){const me=S.me.id,w=g.win;return `<div class="g-panel g-end"><h3>${w==='draw'?'🤝 Ничья':w===me?'🏆 Победа!':w?'Победа соперника':'Игра окончена'}</h3>
+  <p>${w&&w!=='draw'?`<b>${esc(gName(w))}</b> побеждает`:''}${g.why?'<br>'+esc(g.why):''}${g.score?`<br>Счёт ${g.score[0]}:${g.score[1]}`:''}</p>${v.host===me?'<button class="gbtn primary" data-act="gagain">Ещё партию</button>':'<p class="hint">Новую партию начинает хозяин комнаты</p>'}</div>`}
+function gDuel(v,g){
+  if(v.st==='end')return gDuelEnd(v,g);const me=S.me.id,mi=g.p.indexOf(me),my=g.p[g.turn]===me;let st,acts='';
+  if(v.kind==='sea'&&g.phase==='place'){st=g.ready[me]?'Ждём соперника…':'Расставьте флот: «Перемешать» — новая расстановка';
+    if(!g.ready[me])acts=`<button class="gbtn" data-act="gact" data-v="shuffle">🔀 Перемешать</button><button class="gbtn primary" data-act="gact" data-v="ready">⚓ Готов</button>`;
+    return `<div class="g-status ${g.ready[me]?'':'my'}"><b>${st}</b><small>4-палубный, 2 × 3, 3 × 2, 4 × 1 — корабли не касаются</small></div><div class="g-acts">${acts}</div>`}
+  const side=mi>=0?SIDE[v.kind][mi]:'';
+  st=my?(v.kind==='sea'?'Ваш выстрел — нажмите клетку на поле соперника':(v.kind==='checkers'||v.kind==='chess')?(S.gsel?'Куда пойти? Нажмите подсвеченную клетку':'Ваш ход — выберите фигуру'):'Ваш ход'):`Ходит ${esc(gName(g.p[g.turn]))}`;
+  if(v.kind==='checkers'&&my&&g.chain)st='Бейте дальше той же шашкой!';
+  if(v.kind==='chess'&&g.check)st='Шах! '+st;
+  let info='';if(v.kind==='reversi')info=`⚫ ${g.count[0]} : ${g.count[1]} ⚪`;if(v.kind==='sea')info=`кораблей: у вас ${g.left[me]||0}, у соперника ${g.left[g.p[1-mi]]||0}`;
+  if(v.kind==='chess')info=(g.hist||[]).slice(-4).join(' · ');
+  if(S.gpromo)acts=`<div class="g-colors">${['Q','R','B','N'].map(q=>`<button style="--c:#4a3a8a" data-act="gpromo" data-v="${q}">${{Q:'♕ Ферзь',R:'♖ Ладья',B:'♗ Слон',N:'♘ Конь'}[q]}</button>`).join('')}</div>`;
+  else{if(g.offer&&g.offer!==me)acts+=`<button class="gbtn primary" data-act="gact" data-v="draw">🤝 Принять ничью</button><button class="gbtn" data-act="gact" data-v="nodraw">Отказаться</button>`;
+    else if(v.kind!=='sea'&&v.kind!=='ttt')acts+=`<button class="gbtn" data-act="gact" data-v="draw" ${g.offer===me?'disabled':''}>${g.offer===me?'Ничья предложена':'🤝 Ничья?'}</button>`;
+    acts+=`<button class="gbtn" data-act="gresign">🏳 Сдаться</button>`}
+  return `<div class="g-status ${my?'my':''}">${side?`<span class="g-chip trump">${side}</span>`:''}<b>${st}</b>${info?`<small>${esc(info)}</small>`:''}</div><div class="g-acts">${acts}</div>`}
+function gPoker(v,g){const me=S.me.id,my=g.cur===me;
+  if(v.st==='end')return `<div class="g-panel g-end"><h3>🏆 ${esc(gName(g.win))}</h3><p>забирает все фишки</p>${v.host===me?'<button class="gbtn primary" data-act="gagain">Новая игра</button>':''}</div>`;
+  const call=(g.toCall||0)-((g.bet&&g.bet[me])||0),stack=g.chips[me]||0;let acts='';
+  if(g.street===4){const sh=g.show||{};acts=v.host===me?'<button class="gbtn primary" data-act="gact" data-v="next">Следующая раздача</button>':'';
+    return `<div class="g-status"><b>${Object.entries(sh.won||{}).map(([p,x])=>`💰 ${esc(gName(p))} +${x}${sh.hands[p]?' — '+esc(sh.hands[p].name):''}`).join('<br>')}</b><small>Банк разыгран · раздача ${g.hand}</small></div><div class="g-acts">${acts}</div>`}
+  if(my&&!g.folded.includes(me)){const minTo=Math.min(stack+(g.bet[me]||0),g.toCall+g.minRaise),def=S.graise&&S.graise>=minTo?S.graise:minTo;
+    acts=`<button class="gbtn danger" data-act="gact" data-v="fold">Пас</button>${call>0?`<button class="gbtn primary" data-act="gact" data-v="call">Колл ${Math.min(call,stack)}</button>`:'<button class="gbtn primary" data-act="gact" data-v="check">Чек</button>'}
+      ${stack>call?`<span class="g-raise"><input type="range" id="graise" min="${minTo}" max="${stack+(g.bet[me]||0)}" step="${g.bb}" value="${def}"><button class="gbtn" data-act="graise">Рейз до <b id="graisev">${def}</b></button></span>`:''}<button class="gbtn" data-act="gact" data-v="allin">Олл-ин</button>`}
+  const street=['Префлоп','Флоп','Тёрн','Ривер','Вскрытие'][g.street];
+  return `<div class="g-status ${my?'my':''}"><span class="g-chip trump">Банк ${g.pot}</span><b>${my?'Ваш ход':g.cur?'Ходит '+esc(gName(g.cur)):''}</b><small>${street} · блайнды ${g.sb}/${g.bb} · у вас ${stack}${call>0&&my?' · колл '+call:''}</small></div><div class="g-acts">${acts}</div>`}
+function gBJ(v,g){const me=S.me.id;let acts='',st='';
+  if(v.st==='end')return `<div class="g-panel g-end"><h3>Игра окончена</h3><p>Фишки закончились</p>${v.host===me?'<button class="gbtn primary" data-act="gagain">Заново</button>':''}</div>`;
+  if(g.phase==='bet'){if(!g.bets[me]&&g.chips[me]>=10){st='Сделайте ставку';acts=[10,50,100,250].filter(x=>x<=g.chips[me]).map(x=>`<button class="gbtn" data-act="gbet" data-v="${x}">${x}</button>`).join('')+`<button class="gbtn" data-act="gbet" data-v="${g.chips[me]}">Всё (${g.chips[me]})</button>`}
+    else st=g.bets[me]?`Ставка ${g.bets[me]} — ждём остальных`:'Мало фишек';if(v.host===me&&Object.keys(g.bets).length)acts+='<button class="gbtn primary" data-act="gact" data-v="deal">Раздать</button>'}
+  else if(g.phase==='play'){const hs=g.hands[me];if(g.cur===me){const i=hs.findIndex(h=>!h.done),h=hs[i],vv=g.vals[me][i];st=`Ваш ход: ${vv}${hs.length>1?' (рука '+(i+1)+')':''}`;
+      const pair=h.cards.length===2&&((c=>c.r>=10&&c.r<=13?10:c.r)(h.cards[0])===(c=>c.r>=10&&c.r<=13?10:c.r)(h.cards[1]))&&hs.length===1;
+      acts=`<button class="gbtn primary" data-act="gact" data-v="hit">Ещё</button><button class="gbtn" data-act="gact" data-v="stand">Хватит</button>${h.cards.length===2&&g.chips[me]>=h.bet?'<button class="gbtn" data-act="gact" data-v="double">Дабл ×2</button>':''}${pair&&g.chips[me]>=h.bet?'<button class="gbtn" data-act="gact" data-v="split">Сплит</button>':''}`}
+    else st=hs?`У вас ${g.vals[me].join(' / ')} · ходит ${esc(gName(g.cur))}`:'Ходит '+esc(gName(g.cur))}
+  else{const r=g.res&&g.res[me];st=r==null?'Раунд окончен':r>0?`🎉 Выигрыш +${r}`:r<0?`Проигрыш ${r}`:'Ничья';if(v.host===me)acts='<button class="gbtn primary" data-act="gact" data-v="next">Следующий раунд</button>'}
+  return `<div class="g-status ${g.cur===me||(g.phase==='bet'&&!g.bets[me])?'my':''}"><span class="g-chip trump">Фишки ${g.chips[me]||0}</span><b>${st}</b><small>Дилер: ${g.dval!=null?g.dval:'?'} · дилер берёт до 17 · блэкджек 3:2</small></div><div class="g-acts">${acts}</div>`}
+function gYacht(v,g){const me=S.me.id,my=g.cur===me;
+  const head=g.order.map(p=>`<th class="${p===g.cur?'on':''}">${esc(gName(p).slice(0,8))}</th>`).join('');
+  const row=k=>`<tr><td>${esc(g.names[k])}</td>${g.order.map(p=>{const s=g.sheet[p][k];const can=p===me&&g.can&&g.can[k]!=null;return `<td class="${can?'can':''}" ${can?`data-act="gyscore" data-v="${k}"`:''}>${s!=null?s:can?`<i>${g.can[k]}</i>`:''}</td>`}).join('')}</tr>`;
+  const up=p=>['1','2','3','4','5','6'].reduce((a,k)=>a+(g.sheet[p][k]||0),0);
+  const sheet=`<table class="y-sheet"><tr><th></th>${head}</tr>${g.cats.slice(0,6).map(row).join('')}<tr class="sub"><td>Бонус (≥63)</td>${g.order.map(p=>`<td>${up(p)>=63?35:up(p)+'/63'}</td>`).join('')}</tr>${g.cats.slice(6).map(row).join('')}<tr class="tot"><td>Итого</td>${g.order.map(p=>`<td>${g.tot[p]}</td>`).join('')}</tr></table>`;
+  if(v.st==='end')return `<div class="g-panel g-end"><h3>🏆 ${esc(gName(g.win))}</h3>${sheet}${v.host===me?'<button class="gbtn primary" data-act="gagain">Ещё партию</button>':''}</div>`;
+  const acts=my&&g.rolls<3?`<button class="gbtn primary" data-act="gact" data-v="roll">🎲 Бросить (${g.rolls}/3)</button>`:'';
+  return `<div class="g-status ${my?'my':''}"><b>${my?(g.rolls?'Нажмите кости, которые оставить, или выберите строку в таблице':'Бросайте кости'):'Бросает '+esc(gName(g.cur))}</b><small>Раунд ${g.round} из 13</small></div>
+    <div class="y-wrap">${sheet}</div><div class="g-acts">${acts}</div>`}
+function gLiar(v,g){const me=S.me.id,my=g.cur===me,R=g.reveal;
+  if(v.st==='end')return `<div class="g-panel g-end"><h3>🏆 ${esc(gName(g.win))}</h3><p>последним остался с костями</p>${v.host===me?'<button class="gbtn primary" data-act="gagain">Ещё партию</button>':''}</div>`;
+  const fn=f=>f===1?'единиц ★':['','','двоек','троек','четвёрок','пятёрок','шестёрок'][f];
+  if(R)return `<div class="g-status"><b>«Не верю!» — ${esc(gName(R.caller))}. Ставка: ${R.bid.q} ${fn(R.bid.f)}, на столе: ${R.cnt}</b><small>${esc(gName(R.lose))} теряет кость</small></div><div class="g-acts"><button class="gbtn primary" data-act="gact" data-v="next">Дальше</button></div>`;
+  const b=g.bid;const L=S.gbid=S.gbid&&S.gbid.r===g.rollId+':'+(b?b.q+b.f:'')?S.gbid:{r:g.rollId+':'+(b?b.q+b.f:''),q:b?(b.f<6&&b.f!==1?b.q:b.q+1):1,f:b?(b.f<6&&b.f!==1?b.f+1:2):2};
+  const acts=my?`<span class="g-bid"><button class="gbtn ic" data-act="gbq" data-v="-1">−</button><b>${L.q}</b><button class="gbtn ic" data-act="gbq" data-v="1">＋</button>
+    ${[1,2,3,4,5,6].map(f=>`<button class="g-face ${L.f===f?'on':''}" data-act="gbf" data-v="${f}">${['','⚀','⚁','⚂','⚃','⚄','⚅'][f]}</button>`).join('')}</span>
+    <button class="gbtn primary" data-act="gbid">Ставка</button>${b?'<button class="gbtn danger" data-act="gact" data-v="call">Не верю!</button>':''}`:'';
+  return `<div class="g-status ${my?'my':''}"><b>${b?`Ставка ${esc(gName(b.by))}: ${b.q} ${fn(b.f)}`:'Первая ставка'}</b><small>${my?'Ваш ход':'Ходит '+esc(gName(g.cur))} · костей на столе ${g.total} · единицы — джокеры</small></div><div class="g-acts">${acts}</div>`}
+function gMafia(v,g){const me=S.me.id,host=v.host===me,alive=g.alive.includes(me),R=g.role;
+  if(v.st==='end'){return `<div class="g-panel g-end"><h3>${g.win==='town'?'🎉 Мирные победили':'🕶 Мафия победила'}</h3><div class="g-score">${v.players.map(p=>`<div><span>${esc(p.name)}</span><b>${esc(g.roleNames[g.roles[p.id]]||'')}</b></div>`).join('')}</div>${host?'<button class="gbtn primary" data-act="gagain">Новая игра</button>':''}</div>`}
+  const night=g.phase==='night';const verb={maf:'kill',don:'kill',doc:'heal',com:'check'}[R];
+  const act=night?verb:g.phase==='vote'?'vote':null;
+  const tips={maf:'Ночью выберите жертву вместе с мафией',don:'Ночью выберите жертву, а ещё ищите комиссара',doc:'Ночью вылечите одного (не одного и того же две ночи подряд)',com:'Ночью проверьте одного игрока — мафия ли он',civ:'Ночью спите. Днём ищите мафию'};
+  const ppl=v.players.filter(p=>p.id!==me).map(p=>{const dead=!g.alive.includes(p.id),role=g.roles[p.id],chk=g.checks&&g.checks[p.id]!=null?(g.checks[p.id]?'🕶 мафия':'✓ мирный'):'',dc=g.donChecks&&g.donChecks[p.id]!=null?(g.donChecks[p.id]?'⭐ комиссар':'не комиссар'):'';
+    const canAct=alive&&!dead&&((night&&verb&&!(verb==='kill'&&(role==='maf'||role==='don'))&&!(verb==='heal'&&g.lastHeal===p.id))||(g.phase==='vote'));
+    const chosen=g.myAct===p.id,mk=g.mafKill?Object.values(g.mafKill).filter(t=>t===p.id).length:0;
+    return `<div class="mf-p ${dead?'out':''} ${chosen?'on':''}">${avatar(S.users[p.id]||p,'s')}<span class="mid"><b>${esc(p.name)}</b><small>${dead?'выбыл(а)'+(role?' · '+esc(g.roleNames[role]):''):role&&(role==='maf'||role==='don')?'свой · '+esc(g.roleNames[role]):''}${chk?' · '+chk:''}${dc?' · '+dc:''}${mk?` · 🔪 ${mk}`:''}${g.phase==='vote'&&g.voted.includes(p.id)?' · ✓ голос':''}</small></span>
+      ${canAct?`<button class="gbtn ${night?'':'danger'}" data-act="gmf" data-v="${night?verb:'vote'}" data-id="${p.id}">${night?{kill:'🔪',heal:'💉',check:'🔍'}[verb]:'🗳'}</button>`:''}</div>`}).join('');
+  const selfHeal=night&&R==='doc'&&alive&&g.lastHeal!==me?`<button class="gbtn ${g.myAct===me?'primary':''}" data-act="gmf" data-v="heal" data-id="${me}">💉 Вылечить себя</button>`:'';
+  const donBtn=night&&R==='don'&&alive?`<p class="hint">Проверка дона: </p>${v.players.filter(p=>p.id!==me&&g.alive.includes(p.id)).map(p=>`<button class="gbtn" data-act="gmf" data-v="doncheck" data-id="${p.id}">⭐ ${esc(p.name)}</button>`).join('')}`:'';
+  const phaseT={night:`🌙 Ночь ${g.day}`,day:`☀️ День ${g.day} — обсуждение`,vote:'🗳 Голосование'}[g.phase];
+  return `<div class="mf-wrap"><div class="mf-role r-${R}"><small>Ваша роль</small><b>${esc(g.roleN)}</b><p>${alive?tips[R]:'Вы выбыли — можно наблюдать'}</p></div>
+    <div class="mf-phase"><b>${phaseT}</b><small>${night?(g.waiting?`Ждём ночные действия: ${g.waiting}`:''):g.phase==='vote'?`Проголосовали ${g.voted.length} из ${g.alive.length}`:'Обсудите, кто мафия'}</small>
+      ${host?`<button class="gbtn primary" data-act="gact" data-v="next">${night?'Утро':g.phase==='day'?'🗳 К голосованию':'Подвести итог'}</button>`:''}
+      ${g.phase==='vote'&&alive?`<button class="gbtn" data-act="gmf" data-v="vote" data-id="">Воздержаться</button>`:''}${selfHeal}</div>
+    <div class="mf-list">${ppl}</div>${donBtn}</div>`}
+function gSpy(v,g){const me=S.me.id,host=v.host===me;
+  if(v.st==='end')return `<div class="g-panel g-end"><h3>${g.win==='spy'?'🕵️ Шпион победил':'🎉 Шпион пойман'}</h3><p>${esc(g.why)}</p><p>Локация: <b>${esc(g.loc)}</b><br>Шпион: <b>${esc(gName(g.spy))}</b></p>${host?'<button class="gbtn primary" data-act="gagain">Новый раунд</button>':''}</div>`;
+  const left=Math.max(0,Math.round((g.ends-Date.now())/1000)),mm=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+  const V2=g.vote;let vote='';
+  if(V2){const can=V2.t!==me&&!V2.yes.includes(me)&&!V2.no.includes(me);vote=`<div class="mf-phase"><b>☝️ ${esc(gName(V2.by))} обвиняет ${esc(gName(V2.t))}</b><small>Согласны: ${V2.yes.length}. Нужно единогласие</small>${can?'<button class="gbtn danger" data-act="gact" data-v="yes">Он шпион!</button><button class="gbtn" data-act="gact" data-v="no">Не согласен</button>':''}</div>`}
+  return `<div class="mf-wrap"><div class="mf-role ${g.iAmSpy?'r-maf':'r-com'}"><small>${g.iAmSpy?'Вы':'Локация'}</small><b>${g.iAmSpy?'🕵️ ШПИОН':esc(g.loc)}</b><p>${g.iAmSpy?'Узнайте локацию по вопросам и не выдайте себя. Можете назвать локацию в любой момент.':'Ваша роль: '+esc(g.role)+'. Задавайте вопросы и ищите шпиона.'}</p></div>
+    <div class="mf-phase"><b class="spy-t" data-ends="${g.ends}">⏱ ${mm}</b><small>Первым спрашивает ${esc(gName(g.first))}</small>${host&&left<=2?'<button class="gbtn" data-act="gact" data-v="timeup">Ещё минута</button>':''}</div>
+    ${vote}
+    ${!g.accused&&!V2?`<div class="mf-list">${v.players.filter(p=>p.id!==me).map(p=>`<div class="mf-p">${avatar(S.users[p.id]||p,'s')}<span class="mid"><b>${esc(p.name)}</b></span><button class="gbtn" data-act="gspyacc" data-id="${p.id}">☝️ Обвинить</button></div>`).join('')}</div>`:''}
+    <div class="spy-locs"><small>${g.iAmSpy?'Нажмите локацию, чтобы назвать её':'Все локации'}</small><div>${g.locs.map(l=>g.iAmSpy?`<button class="gbtn" data-act="gspyguess" data-v="${esc(l)}">${esc(l)}</button>`:`<span class="${l===g.loc?'on':''}">${esc(l)}</span>`).join('')}</div></div></div>`}
+function gBoardPick(p){const v=S.game,g=v.g,me=S.me.id;if(v.st!=='play')return;const my=g.p&&g.p[g.turn]===me;
+  if(v.kind==='sea'){if(p.b==='foe'&&my&&g.phase==='play')gAct('shoot',{x:p.x,y:p.y});return}
+  if(!my)return toast('Сейчас ход соперника',1200);
+  if(v.kind==='ttt'||v.kind==='gomoku'||v.kind==='reversi')return gAct('move',{x:p.x,y:p.y});
+  if(v.kind==='c4')return gAct('move',{x:p.x});
+  const M=g.moves||[],sel=S.gsel;
+  if(sel){const opts=M.filter(m=>m.from[0]===sel[0]&&m.from[1]===sel[1]&&m.to[0]===p.x&&m.to[1]===p.y);
+    if(opts.length){S.gsel=null;if(opts.some(m=>m.promo)){S.gpromo={from:sel,to:[p.x,p.y]};gameDraw();return}gAct('move',{from:sel,to:[p.x,p.y]});return}}
+  S.gsel=M.some(m=>m.from[0]===p.x&&m.from[1]===p.y)?[p.x,p.y]:null;if(G3)G3.refresh();gameDraw()}
+
 function gHandFlat(v){/* without 3D (lite mode, old phone): the hand as buttons */
   const g=v.g;if(G3||!g||!g.hand)return '';const ok=new Set(gamePlayable(v));
   const lbl=c=>v.kind==='uno'?({s:'⊘',r:'⇄',d2:'+2',w:'🌈',w4:'+4'}[c.v]||c.v):(({11:'В',12:'Д',13:'К',14:'Т'}[c.r]||c.r)+({s:'♠',c:'♣',d:'♦',h:'♥'}[c.s]));
@@ -3843,6 +3966,17 @@ document.addEventListener('click',async e=>{
     case 'gleave':{if(!S.game)break;if(!confirm('Выйти из игры?'))break;try{await api('/api/game/leave',{id:S.game.id})}catch(err){}closeLayer();gameSet(null);break}
     case 'gend':{if(!S.game||!confirm('Завершить игру для всех?'))break;try{await api('/api/game/end',{id:S.game.id})}catch(err){toast(err.message)}closeLayer();gameSet(null);break}
     case 'gact':gAct(el.dataset.v);break;
+    case 'gresign':if(confirm('Сдаться?'))gAct('resign');break;
+    case 'gpromo':{const P=S.gpromo;S.gpromo=null;if(P)gAct('move',{from:P.from,to:P.to,promo:el.dataset.v});break}
+    case 'graise':{const x=+(($('#graise')||{}).value||0);S.graise=x;gAct('raise',{to:x});break}
+    case 'gbet':gAct('bet',{amt:+el.dataset.v});break;
+    case 'gyscore':gAct('score',{c:el.dataset.v});break;
+    case 'gbq':{const L=S.gbid;if(L){L.q=Math.max(1,L.q+(+el.dataset.v));gameDraw()}break}
+    case 'gbf':{const L=S.gbid;if(L){L.f=+el.dataset.v;gameDraw()}break}
+    case 'gbid':{const L=S.gbid;if(L)gAct('bid',{q:L.q,f:L.f});break}
+    case 'gmf':gAct(el.dataset.v,{t:id||''});break;
+    case 'gspyacc':if(confirm('Обвинить '+gName(id)+'? Обвинить можно один раз за раунд'))gAct('accuse',{t:id});break;
+    case 'gspyguess':if(confirm('Назвать локацию «'+el.dataset.v+'»? Если ошибётесь — проиграете'))gAct('guess',{loc:el.dataset.v});break;
     case 'gcatch':gAct('catch',{t:id});break;
     case 'gcard':gameCard(id);break;
     case 'gcolor':{const c=el.dataset.v;if(S.gwild){const w=S.gwild;S.gwild=null;gAct('play',{card:w,color:c})}else gAct('color',{color:c});break}
@@ -4019,6 +4153,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('change',async e=>{
   if(e.target.id==='aifile'){aiFile(e.target.files[0]);e.target.value='';return}
+  if(e.target.id==='graise'){const b=$('#graisev');if(b)b.textContent=e.target.value;S.graise=+e.target.value}
   if(e.target.id==='proFile'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';try{S.proBuy=Object.assign(S.proBuy||{},{img:await shrink(f,1800,.85)});proDraw()}catch(err){toast(err.message)}return}
   if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';if(/^video\//.test(f.type)){sendVideoFile(f);return}try{const d=await (S.me.pro?shrink(f,2560,.9):shrink(f));sendMsg(d)}catch(err){toast(err.message)}}
 });

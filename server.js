@@ -1288,8 +1288,12 @@ API['POST /api/chat/stats']=(req,res,b,u)=>{need(u);const c=DB.chats[String(b&&b
   let best=0,run=0,prev=null;for(const d of [...days].sort((a,b)=>a-b)){run=prev!=null&&d===prev+1?run+1:1;best=Math.max(best,run);prev=d}
   return {total:L.length,first:L.length?L[0].ts:0,days:days.size,streak:best,photos,voices,videos,stickers,chars,
     by:top(by,20).map(([id,n])=>({id,name:(DB.users[id]||{}).name||'Удалённый',n})),hours,emoji:top(emo,8),words:top(words,10)}};
+/* Render's free plan puts the server to sleep after 15 minutes without visitors; a visit to itself every 10 minutes keeps it awake
+   (KEEP_AWAKE=0 turns this off). Note: a free Render account has 750 hours a month for all its free services together. */
+function keepAwake(){if(process.env.KEEP_AWAKE==='0'||!process.env.RENDER_EXTERNAL_URL)return;
+  setInterval(()=>{fetch(process.env.RENDER_EXTERNAL_URL.replace(/\/+$/,'')+'/healthz').catch(()=>{})},10*60e3).unref()}
 /* Игры с друзьями (Pro): Уно, Дурак, Бункер — rules and rooms live in games.js */
-const GAMES=require('./games.js')({API,E,need,sendTo,pushTo,DB,isPro,canAdm,now,limit,ONLINE});
+const GAMES=require('./games.js')({API,E,need,sendTo,pushTo,DB,isPro,canAdm,now,limit,ONLINE,mark});
 API['POST /api/pro/ghost']=(req,res,b,u)=>{need(u);if(!isPro(u)&&b.on)throw E(402,'Невидимка есть в Manasenger Pro');u.ghost=!!b.on;mark('u:'+u.id);broadcastUser(u);return proOut(u)};
 /* «Что я пропустила»: a short retelling of what is unread in a chat */
 API['POST /api/catchup']=async(req,res,b,u)=>{need(u);if(!isPro(u))throw E(402,'Пересказ непрочитанного есть в Manasenger Pro');
@@ -1575,7 +1579,7 @@ server.on('upgrade',(req,sock,head)=>{
 });
 setInterval(()=>{wss.clients.forEach(ws=>{if(!ws.isAlive)return ws.terminate();ws.isAlive=false;ws.ping()})},25e3).unref();
 
-load().then(where=>{migrate();dropGeo();aiBot();pushInit();setTimeout(()=>imgMoveOut().catch(e=>console.error('[img]',e.message)),5000);return where}).then(where=>server.listen(PORT,()=>{
+load().then(where=>{migrate();dropGeo();GAMES.restore();keepAwake();aiBot();pushInit();setTimeout(()=>imgMoveOut().catch(e=>console.error('[img]',e.message)),5000);return where}).then(where=>server.listen(PORT,()=>{
   console.log(`\n  Manasenger работает: ${BASE}  (порт ${PORT})`);
   console.log(`  Данные: ${where} · пользователей ${Object.keys(DB.users).length}`);
   relayServers().then(l=>console.log(`  Звонки: ${l.length?'STUN + TURN ('+ICE_CACHE.src+')':'только STUN — TURN не задан, у части людей звонки не соединятся'}\n`));

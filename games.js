@@ -28,20 +28,24 @@ function view(r,uid){
   if(r.st!=='lobby'&&r.g)Object.assign(o,{g:VIEW[r.kind](r,uid)});
   return o;
 }
-function push(r){for(const p of r.players)sendTo(p,{t:'game',g:view(r,p)});r.ts=now()}
+function push(r){for(const p of r.players)sendTo(p,{t:'game',g:view(r,p)});r.ts=now();save()}
+/* rooms are kept in the database: a restart or an update of the server doesn't end the games */
+function save(){clearTimeout(save.t);save.t=setTimeout(()=>{try{ctx.DB.opts.games={rooms:[...ROOMS.values()]};ctx.mark('o:games')}catch(e){console.error('[games]',e.message)}},1200)}
+function restore(){try{const L=(ctx.DB.opts.games&&ctx.DB.opts.games.rooms)||[];for(const r of L){if(!r||!r.id||!KINDS[r.kind]||!Array.isArray(r.players))continue;ROOMS.set(r.id,r);for(const p of r.players)WHERE.set(p,r.id)}
+  if(L.length)console.log(`  Игры: восстановлено комнат — ${ROOMS.size}`)}catch(e){console.error('[games]',e.message)}}
 function roomOf(id,u){const r=ROOMS.get(String(id||'').toUpperCase());if(!r)throw E(404,'Игра не найдена — возможно, она уже закончилась');if(u&&!r.players.includes(u.id))throw E(403,'Вы не в этой игре');return r}
 function leaveAll(uid){const id=WHERE.get(uid);if(!id)return;const r=ROOMS.get(id);WHERE.delete(uid);if(r)drop(r,uid,'вышел(а) из игры')}
 function drop(r,uid,why){
   if(!r.players.includes(uid))return;
   r.players=r.players.filter(p=>p!==uid);WHERE.delete(uid);
-  if(!r.players.length){ROOMS.delete(r.id);return}
+  if(!r.players.length){ROOMS.delete(r.id);save();return}
   if(r.host===uid)r.host=r.players[0];
   log(r,nm(uid)+' '+why);
   if(r.st==='play'&&LEAVE[r.kind])LEAVE[r.kind](r,uid);
   push(r);
 }
 /* forgotten rooms are cleaned: an hour after the end, three hours without moves */
-setInterval(()=>{const t=now();for(const r of ROOMS.values())if((r.st==='end'&&t-r.ts>36e5)||t-r.ts>3*36e5){for(const p of r.players)WHERE.delete(p);ROOMS.delete(r.id)}},10*60e3).unref();
+setInterval(()=>{const t=now();for(const r of ROOMS.values())if((r.st==='end'&&t-r.ts>36e5)||t-r.ts>3*36e5){for(const p of r.players)WHERE.delete(p);ROOMS.delete(r.id);save()}},10*60e3).unref();
 
 /* =====================================================================
    УНО — official rules: 108 cards, 7 each, match the colour, number or symbol,
@@ -339,11 +343,13 @@ const BUNKER_LEAVE=(r,uid)=>{const g=r.g;if(g.alive.includes(uid)){g.alive=g.ali
   if(g.alive.length<=g.seats){r.st='end';g.phase='end'}else if(g.phase==='reveal'&&g.alive.every(p=>g.done.includes(p)))g.phase='talk'};
 
 const RULES={uno:UNO,durak:DURAK,bunker:BUNKER};
+const MORE=require('./games2.js')({E,rnd,shuffle,pick,nm,log});Object.assign(KINDS,MORE.KINDS);Object.assign(RULES,MORE.RULES);
 const VIEW={uno:(r,u)=>VIEW_UNO(r,u),durak:(r,u)=>VIEW_DURAK(r,u),bunker:(r,u)=>VIEW_BUNKER(r,u)};
 const LEAVE={uno:(r,uid)=>{const g=r.g;const i=g.order.indexOf(uid);if(i<0)return;const curP=g.order[g.cur];g.order.splice(i,1);g.deck=shuffle(g.deck.concat(g.hands[uid]));delete g.hands[uid];
     if(g.pend&&(g.pend.to===uid||g.pend.from===uid))g.pend=null;if(g.catch===uid)g.catch=null;if(g.needColor===uid)g.needColor=g.order[0];
     if(g.order.length<2){r.st='end';g.winner=g.order[0]||null;return}const L=g.order.length;g.cur=curP===uid?(g.dir>0?i%L:(i-1+L)%L):g.order.indexOf(curP);g.drew=null},
   durak:DURAK_LEAVE,bunker:BUNKER_LEAVE};
+Object.assign(VIEW,MORE.VIEW);Object.assign(LEAVE,MORE.LEAVE);
 
 /* ---------- API ---------- */
 API['POST /api/game/new']=(req,res,b,u)=>{need(u);const kind=String(b&&b.kind||'');if(!KINDS[kind])throw E(400,'Нет такой игры');
@@ -374,9 +380,9 @@ API['POST /api/game/act']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(r
   if(!ctx.limit('game:'+u.id,+(process.env.GAME_RATE||60),10e3))throw E(429,'Слишком быстро');
   RULES[r.kind].act(r,u.id,b||{});push(r);return view(r,u.id)};
 API['POST /api/game/end']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id);if(r.host!==u.id&&!canAdm(u,'games'))throw E(403,'Нет прав');
-  for(const p of r.players){WHERE.delete(p);sendTo(p,{t:'game',g:null,why:'Игра завершена'})}ROOMS.delete(r.id);return {ok:true}};
+  for(const p of r.players){WHERE.delete(p);sendTo(p,{t:'game',g:null,why:'Игра завершена'})}ROOMS.delete(r.id);save();return {ok:true}};
 API['GET /api/admin/games']=(req,res,b,u)=>{need(u);if(!canAdm(u,'games'))throw E(403,'Нет прав');
   return {list:[...ROOMS.values()].map(r=>({id:r.id,kind:KINDS[r.kind].n,st:r.st,players:r.players.map(nm),ts:r.ts}))}};
 
-return {leaveAll,ROOMS};
+return {leaveAll,ROOMS,restore};
 };
