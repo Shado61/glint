@@ -88,10 +88,11 @@ function ckLegal(g){const c=g.turn===0?'w':'b',out=[];
   for(let y=0;y<8;y++)for(let x=0;x<8;x++)if(g.b[y][x]&&g.b[y][x].c===c)for(const m of ckSteps(g,x,y))out.push({from:[x,y],...m});return out}
 const sq=([x,y])=>'abcdefgh'[x]+(y+1);
 RULES.checkers={start(r){const b=[...Array(8)].map(()=>Array(8).fill(null));for(let y=0;y<8;y++)for(let x=0;x<8;x++)if((x+y)%2===0){if(y<3)b[y][x]={c:'w',k:false};if(y>4)b[y][x]={c:'b',k:false}}
-    r.g={b,p:shuffle(r.players.slice()),turn:0,win:null,chain:null,last:null,quiet:0};log(r,`Белыми играет ${nm(r.g.p[0])} — первый ход за белыми`)},
+    r.g={b,p:shuffle(r.players.slice()),turn:0,win:null,chain:null,last:null,quiet:0};clockStart(r.g);log(r,`Белыми играет ${nm(r.g.p[0])} — первый ход за белыми`)},
   act(r,uid,b){const g=r.g,a=String(b.a||'');if(duel(r,uid,a,g))return;if(a!=='move')throw E(400,'Неизвестный ход');myTurn(g,uid);
     const f=b.from||[],t=b.to||[];const m=ckLegal(g).find(m=>m.from[0]===f[0]&&m.from[1]===f[1]&&m.to[0]===t[0]&&m.to[1]===t[1]);
     if(!m){throw E(400,ckLegal(g).some(x=>x.cap)?'Бить обязательно!':'Так ходить нельзя')}
+    clockMove(r,uid);if(g.clock&&g.clock[uid]<=0){lose(r,uid,`У ${nm(uid)} закончилось время`);return}
     const P=g.b[m.from[1]][m.from[0]];g.b[m.from[1]][m.from[0]]=null;g.b[m.to[1]][m.to[0]]=P;g.offer=null;
     const crown=!P.k&&((P.c==='w'&&m.to[1]===7)||(P.c==='b'&&m.to[1]===0));if(crown){P.k=true;log(r,`👑 ${nm(uid)}: шашка становится дамкой`)}
     g.last={from:m.from,to:m.to};
@@ -133,10 +134,11 @@ function chLegal(g,c){const opp=c==='w'?'b':'w';return chPseudo(g,c).filter(m=>{
 const chKey=g=>g.b.map(r=>r.map(p=>p||'.').join('')).join('/')+g.turn+JSON.stringify(g.cs)+(g.ep||'');
 function chInsufficient(b){const ps=b.flat().filter(Boolean).filter(p=>p[1]!=='K');return !ps.length||(ps.length===1&&'BN'.includes(ps[0][1]))}
 RULES.chess={start(r){const back='RNBQKBNR',b=[...Array(8)].map(()=>Array(8).fill(null));for(let x=0;x<8;x++){b[0][x]='w'+back[x];b[1][x]='wP';b[6][x]='bP';b[7][x]='b'+back[x]}
-    const g=r.g={b,p:shuffle(r.players.slice()),turn:0,cs:{wK:1,wQ:1,bK:1,bQ:1},ep:null,half:0,rep:{},win:null,last:null,check:false,hist:[],cap:{w:[],b:[]}};g.rep[chKey(g)]=1;log(r,`Белыми играет ${nm(g.p[0])}`)},
+    const g=r.g={b,p:shuffle(r.players.slice()),turn:0,cs:{wK:1,wQ:1,bK:1,bQ:1},ep:null,half:0,rep:{},win:null,last:null,check:false,hist:[],cap:{w:[],b:[]}};g.rep[chKey(g)]=1;clockStart(g);log(r,`Белыми играет ${nm(g.p[0])}`)},
   act(r,uid,b){const g=r.g,a=String(b.a||'');if(duel(r,uid,a,g))return;if(a!=='move')throw E(400,'Неизвестный ход');myTurn(g,uid);
     const c=g.turn===0?'w':'b',opp=c==='w'?'b':'w',f=b.from||[],t=b.to||[],promo=String(b.promo||'Q').toUpperCase();
     const m=chLegal(g,c).find(m=>m.from[0]===f[0]&&m.from[1]===f[1]&&m.to[0]===t[0]&&m.to[1]===t[1]&&(!m.promo||m.promo===promo));if(!m)throw E(400,'Так ходить нельзя');
+    clockMove(r,uid);if(g.clock&&g.clock[uid]<=0){lose(r,uid,`У ${nm(uid)} закончилось время`);return}
     const p=g.b[f[1]][f[0]],tgt=m.ep?opp+'P':g.b[t[1]][t[0]];if(tgt)g.cap[c].push(tgt);
     g.b=chApply(g.b,m,c);g.offer=null;
     if(p[1]==='K'){g.cs[c+'K']=0;g.cs[c+'Q']=0}
@@ -413,5 +415,36 @@ for(const k of ['ttt','gomoku','c4','reversi','checkers','chess','sea'])LEAVE[k]
 LEAVE.poker=(r,uid)=>{const g=r.g;if(!g.folded.includes(uid))g.folded.push(uid);g.chips[uid]=0;g.order=g.order.filter(p=>p!==uid);
   if(g.cur===uid){g.cur=pkNext(g,uid);pkSkip(r)}if(g.order.filter(p=>g.chips[p]>0).length<2&&g.street===4){r.st='end';g.win=g.order.find(p=>g.chips[p]>0)}};
 
-return {KINDS,RULES,VIEW,LEAVE};
+
+/* =========== turn timers: nobody can stall a game. When time is up the server makes the move by the rules:
+   a random legal move in board games, check/fold in poker, stand in blackjack, the best line in dice…
+   Chess and checkers use real clocks: 10 minutes each, time is up — the game is lost. =========== */
+const TIMER={};
+const CLOCK=10*60e3;
+function clockStart(g){g.clock={};for(const p of g.p)g.clock[p]=CLOCK;g.tick=Date.now()}
+function clockMove(r,uid){const g=r.g;if(!g.clock)return;const t=Date.now();g.clock[uid]=Math.max(0,g.clock[uid]-(t-g.tick));g.tick=t}
+const lose=(r,uid,why)=>{const g=r.g;g.win=other(g,uid);g.why=why;r.st='end';log(r,`⏰ ${why}. Побеждает ${nm(g.win)}`)};
+for(const k of ['chess','checkers'])TIMER[k]=r=>{const g=r.g,u=g.p[g.turn];return {who:[u],ms:g.clock?Math.max(0,g.clock[u]-(Date.now()-g.tick)):CLOCK,run:()=>lose(r,u,`У ${nm(u)} закончилось время`)}};
+const anyMove=(r,u,b)=>RULES[r.kind].act(r,u,b);
+TIMER.ttt=TIMER.gomoku=r=>{const g=r.g,u=g.p[g.turn];return {who:[u],ms:r.kind==='ttt'?30e3:60e3,run:()=>{const e=[];g.b.forEach((c,i)=>c==null&&e.push(i));const i=pick(e);log(r,`⏰ ${nm(u)} не успел(а) — ход сделан случайно`);anyMove(r,u,{a:'move',x:i%g.n,y:Math.floor(i/g.n)})}}};
+TIMER.c4=r=>{const g=r.g,u=g.p[g.turn];return {who:[u],ms:40e3,run:()=>{const c=[];for(let x=0;x<7;x++)if(g.b[35+x]==null)c.push(x);log(r,`⏰ ${nm(u)} не успел(а) — ход сделан случайно`);anyMove(r,u,{a:'move',x:pick(c)})}}};
+TIMER.reversi=r=>{const g=r.g,u=g.p[g.turn];return {who:[u],ms:60e3,run:()=>{const m=rvMoves(g.b,g.turn);if(!m.length)return;const [x,y]=pick(m);log(r,`⏰ ${nm(u)} не успел(а) — ход сделан случайно`);anyMove(r,u,{a:'move',x,y})}}};
+TIMER.sea=r=>{const g=r.g;if(g.phase==='place'){const w=g.p.filter(p=>!g.ready[p]);return {who:w,ms:90e3,run:()=>{for(const p of w)anyMove(r,p,{a:'ready'})}}}
+  const u=g.p[g.turn];return {who:[u],ms:45e3,run:()=>{const S=g.shots[u],e=[];for(let x=0;x<10;x++)for(let y=0;y<10;y++)if(!S[K(x,y)])e.push([x,y]);const [x,y]=pick(e);log(r,`⏰ ${nm(u)} не успел(а) — выстрел наугад`);anyMove(r,u,{a:'shoot',x,y})}}};
+TIMER.poker=r=>{const g=r.g;if(g.street===4)return {who:[r.host],ms:20e3,run:()=>anyMove(r,r.host,{a:'next'})};const u=g.cur;if(!u)return null;
+  return {who:[u],ms:45e3,run:()=>{const call=g.toCall-g.bet[u];log(r,`⏰ ${nm(u)} не успел(а)`);anyMove(r,u,{a:call>0?'fold':'check'})}}};
+TIMER.bj=r=>{const g=r.g;if(g.phase==='bet'){const w=g.order.filter(p=>!g.bets[p]&&g.chips[p]>=10);return {who:w,ms:40e3,run:()=>{if(Object.keys(g.bets).length)bjDeal(r);else{for(const p of w)anyMove(r,p,{a:'bet',amt:10})}}}}
+  if(g.phase==='play'&&g.cur)return {who:[g.cur],ms:30e3,run:()=>anyMove(r,g.cur,{a:'stand'})};
+  if(g.phase==='done')return {who:[r.host],ms:15e3,run:()=>anyMove(r,r.host,{a:'next'})};return null};
+TIMER.yacht=r=>{const g=r.g,u=g.order[g.turn];return {who:[u],ms:60e3,run:()=>{if(!g.rolls)anyMove(r,u,{a:'roll'});const S=g.sheet[u],yah=new Set(g.dice).size===1;
+  const best=YC.filter(k=>S[k]==null).map(k=>[k,yScore(g.dice,k,yah&&S.y!=null&&S[String(g.dice[0])]!=null)]).sort((a,b)=>b[1]-a[1])[0];log(r,`⏰ ${nm(u)} не успел(а) — выбрана лучшая строка`);anyMove(r,u,{a:'score',c:best[0]})}}};
+TIMER.liar=r=>{const g=r.g;if(g.reveal)return {who:[],ms:12e3,run:()=>{g.reveal=null;lrRoll(g)}};const u=g.cur;
+  return {who:[u],ms:45e3,run:()=>{log(r,`⏰ ${nm(u)} не успел(а)`);if(g.bid)anyMove(r,u,{a:'call'});else anyMove(r,u,{a:'bid',q:1,f:2})}}};
+TIMER.mafia=r=>{const g=r.g;if(g.phase==='night')return {who:g.alive.filter(p=>{const x=g.role[p];return isMaf(x)?!g.kill[p]:x==='doc'?!g.heal:x==='com'?!g.check:false}),ms:60e3,run:()=>mfEndNight(r)};
+  if(g.phase==='day')return {who:[],ms:150e3,run:()=>{g.phase='vote';g.votes={};log(r,'🗳 Время обсуждения вышло — голосование')}};
+  return {who:g.alive.filter(p=>!g.votes[p]),ms:60e3,run:()=>mfVoteEnd(r)}};
+TIMER.spy=r=>{const g=r.g;if(g.vote)return {who:r.players.filter(p=>p!==g.vote.t&&!g.vote.yes.includes(p)&&!g.vote.no.includes(p)),ms:30e3,run:()=>{log(r,'⏰ Не все проголосовали — обвинение снято');g.vote=null}};
+  return {who:[],ms:Math.max(0,g.ends-Date.now()),run:()=>{r.st='end';g.win='spy';g.why=`Время вышло — шпион ${nm(g.spy)} не пойман`;log(r,'🕵️ '+g.why)}}};
+
+return {KINDS,RULES,VIEW,LEAVE,TIMER};
 };

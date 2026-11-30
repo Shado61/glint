@@ -24,11 +24,12 @@ const KINDS={
 function log(r,t){r.log.push({t,ts:now()});if(r.log.length>40)r.log.splice(0,r.log.length-40)}
 function seatOut(r,uid){const u=DB.users[uid]||{};return {id:uid,name:u.name||'Игрок',avatar:u.avatar||'',color:u.color||'#5b8cff',online:!!(ctx.ONLINE&&ctx.ONLINE.has(uid))}}
 function view(r,uid){
-  const o={id:r.id,kind:r.kind,name:KINDS[r.kind].n,host:r.host,st:r.st,players:r.players.map(p=>seatOut(r,p)),min:KINDS[r.kind].min,max:KINDS[r.kind].max,log:r.log.slice(-8),me:uid};
+  const o={id:r.id,kind:r.kind,name:KINDS[r.kind].n,host:r.host,st:r.st,players:r.players.map(p=>seatOut(r,p)),min:KINDS[r.kind].min,max:KINDS[r.kind].max,log:r.log.slice(-8),me:uid,dl:r.dl||null,now:now(),wins:r.wins||{}};
   if(r.st!=='lobby'&&r.g)Object.assign(o,{g:VIEW[r.kind](r,uid)});
   return o;
 }
-function push(r){for(const p of r.players)sendTo(p,{t:'game',g:view(r,p)});r.ts=now();save()}
+function push(r){if(r.st==='end'&&!r.counted&&r.g){r.counted=1;r.wins=r.wins||{};for(const p of winners(r))r.wins[p]=(r.wins[p]||0)+1}
+  deadline(r);for(const p of r.players)sendTo(p,{t:'game',g:view(r,p)});r.ts=now();save()}
 /* rooms are kept in the database: a restart or an update of the server doesn't end the games */
 function save(){clearTimeout(save.t);save.t=setTimeout(()=>{try{ctx.DB.opts.games={rooms:[...ROOMS.values()]};ctx.mark('o:games')}catch(e){console.error('[games]',e.message)}},1200)}
 function restore(){try{const L=(ctx.DB.opts.games&&ctx.DB.opts.games.rooms)||[];for(const r of L){if(!r||!r.id||!KINDS[r.kind]||!Array.isArray(r.players))continue;ROOMS.set(r.id,r);for(const p of r.players)WHERE.set(p,r.id)}
@@ -350,6 +351,29 @@ const LEAVE={uno:(r,uid)=>{const g=r.g;const i=g.order.indexOf(uid);if(i<0)retur
     if(g.order.length<2){r.st='end';g.winner=g.order[0]||null;return}const L=g.order.length;g.cur=curP===uid?(g.dir>0?i%L:(i-1+L)%L):g.order.indexOf(curP);g.drew=null},
   durak:DURAK_LEAVE,bunker:BUNKER_LEAVE};
 Object.assign(VIEW,MORE.VIEW);Object.assign(LEAVE,MORE.LEAVE);
+/* ---------- turn timers (see games2.js): the server moves for whoever is too slow ---------- */
+const TIMER=Object.assign({
+  uno:r=>{const g=r.g;if(g.roundWin)return {who:[r.host],ms:25e3,run:()=>{if(r.st==='play')RULES.uno.act(r,r.host,{a:'next'})}};
+    if(g.needColor)return {who:[g.needColor],ms:30e3,run:()=>RULES.uno.act(r,g.needColor,{a:'color',color:pick(UNO_C)})};
+    const u=g.order[g.cur];if(g.pend&&g.pend.to===u)return {who:[u],ms:30e3,run:()=>RULES.uno.act(r,u,{a:'accept'})};
+    return {who:[u],ms:40e3,run:()=>{log(r,`⏰ ${nm(u)} не успел(а)`);RULES.uno.act(r,u,{a:g.drew?'pass':'draw'});if(g.drew&&g.order[g.cur]===u)RULES.uno.act(r,u,{a:'pass'})}}},
+  durak:r=>{const g=r.g,open=g.table.some(x=>!x.d);
+    if(!g.table.length)return {who:[g.att],ms:40e3,run:()=>{const c=g.hands[g.att].slice().sort((a,b)=>(a.s===g.trump)-(b.s===g.trump)||a.r-b.r)[0];log(r,`⏰ ${nm(g.att)} не успел(а) — ход младшей картой`);DURAK.act(r,g.att,{a:'attack',card:c.id})}};
+    if(open&&!g.took)return {who:[g.def],ms:45e3,run:()=>{log(r,`⏰ ${nm(g.def)} не успел(а) отбиться`);DURAK.act(r,g.def,{a:'take'})}};
+    const w=inGame(g).filter(p=>p!==g.def&&!g.passed.includes(p)&&g.hands[p].length);return {who:w,ms:25e3,run:()=>{for(const p of w)if(r.st==='play'&&(g.took||!g.table.some(x=>!x.d)))try{DURAK.act(r,p,{a:'pass'})}catch(e){}}}},
+  bunker:r=>{const g=r.g;
+    if(g.phase==='reveal'){const w=g.alive.filter(p=>!g.done.includes(p));return {who:w,ms:90e3,run:()=>{for(const p of w){const c=g.round===1?'prof':CATS.find(c=>!g.open[p][c]);if(c&&g.phase==='reveal')try{BUNKER.act(r,p,{a:'reveal',c})}catch(e){}}if(g.phase==='reveal')g.phase='talk'}}}
+    if(g.phase==='vote')return {who:votersLeft(g),ms:75e3,run:()=>bunkerVoteEnd(r)};
+    if(g.phase==='talk')return {who:[r.host],ms:180e3,run:()=>BUNKER.act(r,r.host,{a:'next'})};return null},
+},MORE.TIMER);
+function deadline(r){r.dl=null;if(r.st!=='play'||!r.g||!TIMER[r.kind])return;try{const T=TIMER[r.kind](r);if(T)r.dl={at:now()+T.ms*(+(process.env.GAME_TIMER_SCALE||1)),who:T.who||[],ms:T.ms}}catch(e){}}
+setInterval(()=>{const t=now();for(const r of ROOMS.values()){if(r.st!=='play'||!r.dl||t<r.dl.at)continue;
+  try{const T=TIMER[r.kind](r);if(T)T.run()}catch(e){console.error('[games] timer',r.kind,e.message)}push(r)}},1000).unref();
+/* who won: for the score of the room (it is kept while the room exists) */
+function winners(r){const g=r.g||{};switch(r.kind){case 'uno':return g.winner?[g.winner]:[];case 'durak':return g.loser?r.players.filter(p=>p!==g.loser):[];
+  case 'bunker':return g.alive||[];case 'mafia':return Object.keys(g.role||{}).filter(p=>(g.win==='maf')===(g.role[p]==='maf'||g.role[p]==='don'));
+  case 'spy':return g.win==='spy'?[g.spy]:r.players.filter(p=>p!==g.spy);default:return g.win&&g.win!=='draw'&&g.win!=='town'&&g.win!=='maf'?[g.win]:[]}}
+
 
 /* ---------- API ---------- */
 API['POST /api/game/new']=(req,res,b,u)=>{need(u);const kind=String(b&&b.kind||'');if(!KINDS[kind])throw E(400,'Нет такой игры');
@@ -373,12 +397,14 @@ API['POST /api/game/invite']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);c
   return {ok:true}};
 API['POST /api/game/start']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(r.host!==u.id)throw E(403,'Начать игру может хозяин комнаты');
   const K=KINDS[r.kind];if(r.players.length<K.min)throw E(400,`Нужно минимум ${K.min} игрока`);if(r.st==='play')throw E(400,'Игра уже идёт');
-  r.st='play';r.log=[];RULES[r.kind].start(r);push(r);return view(r,u.id)};
+  r.st='play';r.log=[];r.counted=0;RULES[r.kind].start(r);push(r);return view(r,u.id)};
 API['POST /api/game/again']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(r.host!==u.id)throw E(403,'Новую партию начинает хозяин комнаты');if(r.st!=='end')throw E(400,'Игра ещё идёт');
   r.st='lobby';r.g=null;log(r,'Новая партия: ждём игроков');push(r);return view(r,u.id)};
 API['POST /api/game/act']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(r.st!=='play')throw E(400,'Игра не идёт');
   if(!ctx.limit('game:'+u.id,+(process.env.GAME_RATE||60),10e3))throw E(429,'Слишком быстро');
   RULES[r.kind].act(r,u.id,b||{});push(r);return view(r,u.id)};
+API['POST /api/game/emote']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);const e=String(b.e||'');if(!['😂','👍','😡','😱','🔥','😎','🤝','🫡'].includes(e))throw E(400,'Нет такой реакции');
+  if(!ctx.limit('gem:'+u.id,8,10e3))throw E(429,'Не так быстро');for(const p of r.players)sendTo(p,{t:'gemote',id:r.id,from:u.id,name:u.name,e});return {ok:true}};
 API['POST /api/game/end']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id);if(r.host!==u.id&&!canAdm(u,'games'))throw E(403,'Нет прав');
   for(const p of r.players){WHERE.delete(p);sendTo(p,{t:'game',g:null,why:'Игра завершена'})}ROOMS.delete(r.id);save();return {ok:true}};
 API['GET /api/admin/games']=(req,res,b,u)=>{need(u);if(!canAdm(u,'games'))throw E(403,'Нет прав');

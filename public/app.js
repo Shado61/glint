@@ -113,6 +113,10 @@ function proDraw(why){
     ${P.on?`<div class="section-t set-sec">Настройки Pro</div>
       <div class="set-row"><span class="mid"><b>👻 Невидимка</b><small>Скрыть «в сети», время захода и прочтения</small></span><button class="sw ${P.ghost?'on':''}" data-act="proghost" aria-label="Невидимка"><i></i></button></div>
       <div class="set-row"><span class="mid"><b>🌈 Сияющие аватарки</b><small>Показывать кольцо Pro у аватарок на этом устройстве</small></span><button class="sw ${store.get('proRing','on')!=='off'?'on':''}" data-act="proring" aria-label="Кольцо Pro"><i></i></button></div>
+      <div class="set-row col"><span class="mid"><b>🎨 Цвет обводки аватарки</b><small>Видят все, у кого вы в чатах</small></span>
+        <span class="ring-pick">${Object.keys(RINGS).map(k=>`<button class="${(S.me.ring||'rainbow')===k?'on':''}" style="--ring:${ringBg(k)}" data-act="proringc" data-v="${k==='rainbow'?'':k}" title="${RINGN[k]}" aria-label="${RINGN[k]}"></button>`).join('')}<label class="ring-own ${/^#/.test(S.me.ring||'')?'on':''}" title="Свой цвет" style="--ring:${ringBg(/^#/.test(S.me.ring||'')?S.me.ring:'#ff6a00')}"><input type="color" id="ringOwn" value="${/^#/.test(S.me.ring||'')?S.me.ring:'#ff6a00'}"></label></span></div>
+      <div class="set-row"><span class="mid"><b>🌀 Живая аватарка</b><small>Из своего видео или GIF</small></span><button class="gbtn" data-act="avaanim">Выбрать</button></div>
+      <div class="set-row"><span class="mid"><b>🎞 Анимированные стикеры</b><small>Из видео или GIF — в ваш набор</small></span><button class="gbtn" data-act="stkanim">Создать</button></div>
       <div class="set-row"><span class="mid"><b>😎 Эмодзи-статус</b><small>Виден всем на вашей аватарке</small></span><span class="pro-emo">${['','🔥','😎','💜','🎮','📚','🌙','⚡','🌸','👑'].map(e=>`<button class="${(S.me.emo||'')===e?'on':''}" data-act="proemo" data-v="${e}" aria-label="${e||'Без статуса'}">${e||'✕'}</button>`).join('')}</span></div>`:''}
     <div class="section-t set-sec">Что даёт Pro</div>
     <div class="pro-list">${P.features.map(([e,t,d])=>`<div class="pro-f"><span class="pe">${e}</span><span class="mid"><b>${esc(t)}</b><small>${esc(d)}</small></span></div>`).join('')}</div>
@@ -156,6 +160,9 @@ function gamesSheet(){
 }
 function gameSet(v,why){
   const was=S.game;S.game=v||null;
+  if(v&&was&&was.id===v.id){const me=S.me.id,a=!!(was.dl&&was.dl.who.includes(me)&&was.st==='play'),b=!!(v.dl&&v.dl.who.includes(me)&&v.st==='play');
+    if(b&&!a){gSound('turn');navigator.vibrate&&navigator.vibrate(30)}
+    if(v.st==='end'&&was.st!=='end'){const w=(v.wins||{})[me]||0,w0=(was.wins||{})[me]||0;gSound(w>w0?'win':'lose');navigator.vibrate&&navigator.vibrate(w>w0?[30,60,30,60,80]:[80])}}
   if(!v){S.gsel=null;gameClose(true);if(why&&was)toast(why);gamePill();return}
   if(was&&was.id!==v.id)S.gsel=null;
   if($('#gameScr')&&!$('#gameScr').hidden)gameDraw();else gamePill();
@@ -163,7 +170,7 @@ function gameSet(v,why){
 function gamePill(){let p=$('#gamePill');const v=S.game;
   if(!v||($('#gameScr')&&!$('#gameScr').hidden)){if(p)p.remove();return}
   if(!p){p=document.createElement('button');p.id='gamePill';p.className='game-pill glass pill';p.dataset.act='gshow';document.body.appendChild(p)}
-  const g=v.g,myTurn=g&&((v.kind==='uno'&&g.cur===S.me.id&&!g.roundWin)||(v.kind==='durak'&&(g.def===S.me.id||(g.att===S.me.id&&!g.table.length))));
+  const myTurn=v.st==='play'&&v.dl&&v.dl.who.includes(S.me.id);
   p.innerHTML=`<span>${GAME_INFO[v.kind].e}</span><b>${esc(v.name)}</b>${myTurn?'<i>ваш ход</i>':v.st==='lobby'?'<i>ждём</i>':''}`;p.classList.toggle('hot',!!myTurn);
 }
 async function gameOpen(v){
@@ -171,7 +178,8 @@ async function gameOpen(v){
   let scr=$('#gameScr');
   if(!scr){scr=document.createElement('div');scr.id='gameScr';scr.className='gscr';scr.innerHTML='<div class="g3d" id="g3d"></div><div class="ghud" id="ghud"></div>';document.body.appendChild(scr)}
   scr.hidden=false;document.body.classList.add('in-game');gamePill();gameDraw();
-  if(!G3&&!isLite()){try{await g3Load();if(!G3&&$('#g3d')&&window.GAMES3D){G3=window.GAMES3D.mount($('#g3d'),{
+  const gq=store.get('gq','auto');
+  if(!G3&&gq!=='off'){try{await g3Load();if(!G3&&$('#g3d')&&window.GAMES3D){G3=window.GAMES3D.mount($('#g3d'),{quality:gq==='auto'&&isLite()?'low':gq,onSlow:()=>toast('Графика переключена в экономный режим — так игра пойдёт плавнее',3500),
       onPick:gamePick,playable:gamePlayable,selected:null,
       sel:()=>S.gsel,night:()=>S.game&&S.game.kind==='mafia'&&S.game.g&&S.game.g.phase==='night',
       seatOut:(v,id)=>v.kind==='mafia'&&v.g&&!v.g.alive.includes(id),
@@ -184,7 +192,7 @@ async function gameOpen(v){
         if(v.kind==='mafia')return g.alive.includes(id)?(g.phase==='vote'&&g.voted.includes(id)?'<em>✓</em>':''):'<em>☠</em>';
         return ''},
       alarm:()=>S.game&&S.game.g&&S.game.g.phase==='vote'});
-    G3.opts=1;gameDraw()}}catch(e){gameDraw()}}
+    G3.opts=1;gameDraw()}}catch(e){reportErr&&reportErr(e,'g3');gameDraw()}}
 }
 function gameClose(destroy){const scr=$('#gameScr');if(!scr)return;
   if(destroy){if(G3){G3.destroy();G3=null}scr.remove()}else scr.hidden=true;document.body.classList.remove('in-game');gamePill()}
@@ -215,9 +223,25 @@ function gameCard(id){const v=S.game,g=v&&v.g;if(!g)return;const c=(g.hand||[]).
     if(g.def===S.me.id){const on=S.gslot!=null&&g.table[S.gslot]&&!g.table[S.gslot].d?S.gslot:-1;S.gslot=null;gAct('defend',{card:id,on})}
     else gAct('attack',{card:id})}
 }
-function gTop(v){return `<div class="g-top"><button class="gbtn ic" data-act="ghide" aria-label="Свернуть">${ic('back')}</button>
-  <span class="g-title"><b>${GAME_INFO[v.kind].e} ${esc(v.name)}</b><small>Комната ${esc(v.id)} · ${v.players.length} игр.</small></span>
-  <button class="gbtn ic" data-act="gmenu" aria-label="Меню">⋯</button></div>`}
+function gTop(v){const W=Object.entries(v.wins||{}).filter(([,n])=>n).sort((a,b)=>b[1]-a[1]);
+  const mine=v.dl&&v.dl.who.includes(S.me.id),g=v.g||{};
+  const clocks=g.clock&&v.st==='play'?g.p.map((p,i)=>`<span class="g-clk ${g.turn===i?'on':''}" data-ms="${g.clock[p]}" data-run="${g.turn===i?1:0}" data-t="${g.tick-v.now+Date.now()}">${['⚪','⚫'][i]} ${esc(gName(p).slice(0,10))} <b></b></span>`).join(''):'';
+  return `<div class="g-top"><button class="gbtn ic" data-act="ghide" aria-label="Свернуть">${ic('back')}</button>
+  <span class="g-title"><b>${GAME_INFO[v.kind].e} ${esc(v.name)}</b><small>Комната ${esc(v.id)}${W.length?' · счёт: '+W.slice(0,3).map(([p,n])=>esc(gName(p).slice(0,8))+' '+n).join(', '):''}</small>
+    ${clocks?`<span class="g-clks">${clocks}</span>`:v.dl&&v.st==='play'&&!g.clock?`<small class="g-dl ${mine?'mine':''}" data-at="${v.dl.at-v.now+Date.now()}">${mine?'⏳ ваш ход':'⏳'}</small>`:''}</span>
+  <button class="gbtn ic g-emo-btn" data-act="gemobar" aria-label="Реакции">😊</button><button class="gbtn ic" data-act="gmenu" aria-label="Меню">⋯</button></div>
+  ${S.gemobar?`<div class="g-emobar">${['😂','👍','😡','😱','🔥','😎','🤝','🫡'].map(e=>`<button data-act="gemote" data-v="${e}">${e}</button>`).join('')}</div>`:''}`}
+/* the countdown of the turn and chess clocks, updated every second */
+function gTick(){const f=ms=>{ms=Math.max(0,ms);const s2=Math.ceil(ms/1000);return Math.floor(s2/60)+':'+String(s2%60).padStart(2,'0')};
+  document.querySelectorAll('.g-dl').forEach(e=>{const l=+e.dataset.at-Date.now();const m=e.classList.contains('mine');e.textContent=(m?'⏳ ваш ход · ':'⏳ ')+Math.max(0,Math.ceil(l/1000))+' с';e.classList.toggle('hot',m&&l<10e3)});
+  document.querySelectorAll('.g-clk').forEach(e=>{const ms=+e.dataset.ms-(e.dataset.run==='1'?Date.now()-+e.dataset.t:0);const b=e.querySelector('b');if(b)b.textContent=f(ms);e.classList.toggle('hot',e.dataset.run==='1'&&ms<30e3)})}
+/* little sounds: your turn, a win (can be turned off in the game menu) */
+let GAC=null;
+function gSound(k){if(store.get('gsnd','on')==='off')return;try{GAC=GAC||new (window.AudioContext||window.webkitAudioContext)();const t=GAC.currentTime;
+  const seq={turn:[[660,.08],[880,.12]],win:[[523,.1],[659,.1],[784,.1],[1047,.25]],lose:[[392,.15],[330,.25]],pop:[[880,.05]]}[k]||[];let at=t;
+  for(const [f,d] of seq){const o=GAC.createOscillator(),g=GAC.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(.12,at+.01);g.gain.exponentialRampToValueAtTime(.0001,at+d);o.connect(g).connect(GAC.destination);o.start(at);o.stop(at+d+.02);at+=d*.9}}catch(e){}}
+function gEmote(m){const hud=$('#ghud');if(!hud||!S.game||m.id!==S.game.id)return;const el=document.createElement('div');el.className='g-emote';
+  el.style.left=(15+Math.random()*70)+'%';el.innerHTML=`<span>${esc(m.e)}</span><small>${esc(m.name)}</small>`;hud.appendChild(el);gSound('pop');setTimeout(()=>el.remove(),2600)}
 function gLog(v){const l=(v.log||[]).slice(-3);return l.length?`<div class="g-log">${l.map(x=>`<span>${esc(x.t)}</span>`).join('')}</div>`:''}
 function gameDraw(){
   const v=S.game,hud=$('#ghud');if(!v||!hud)return;
@@ -237,7 +261,9 @@ function gameDraw(){
   else if(v.kind==='mafia')body=gMafia(v,g);else if(v.kind==='spy')body=gSpy(v,g);
   else body=gBunker(v,g);
   hud.className='ghud k-'+v.kind+' st-'+v.st+(G3?'':' flat');
+  if(v.st==='play'&&!G3&&!['uno','durak','bunker','mafia','spy'].includes(v.kind))body+=gFlat(v);
   hud.innerHTML=gTop(v)+body+(!['bunker','mafia','spy'].includes(v.kind)?gLog(v):'');
+  clearInterval(gameDraw.tk);gTick();if(v.st==='play')gameDraw.tk=setInterval(gTick,1000);
   clearInterval(gameDraw.ti);if(v.kind==='spy'&&v.st==='play')gameDraw.ti=setInterval(()=>{const e=document.querySelector('.spy-t');if(!e)return clearInterval(gameDraw.ti);const l=Math.max(0,Math.round((+e.dataset.ends-Date.now())/1000));e.textContent='⏱ '+Math.floor(l/60)+':'+String(l%60).padStart(2,'0')},1000);
   gamePill();
 }
@@ -338,6 +364,27 @@ function gBoardPick(p){const v=S.game,g=v.g,me=S.me.id;if(v.st!=='play')return;c
     if(opts.length){S.gsel=null;if(opts.some(m=>m.promo)){S.gpromo={from:sel,to:[p.x,p.y]};gameDraw();return}gAct('move',{from:sel,to:[p.x,p.y]});return}}
   S.gsel=M.some(m=>m.from[0]===p.x&&m.from[1]===p.y)?[p.x,p.y]:null;if(G3)G3.refresh();gameDraw()}
 
+/* without 3D («Графика: без 3D» or no WebGL): every game still works on a simple flat board */
+const CH_U={wK:'♔',wQ:'♕',wR:'♖',wB:'♗',wN:'♘',wP:'♙',bK:'♚',bQ:'♛',bR:'♜',bB:'♝',bN:'♞',bP:'♟'};
+function gFlat(v){const g=v.g;if(G3||!g)return '';if(v.kind==='uno'||v.kind==='durak')return gHandFlat(v);
+  const cell=(x,y,html,cls,b)=>`<button class="fb-c ${cls||''}" data-act="gcell" data-b="${b||'b'}" data-x="${x}" data-y="${y}">${html||''}</button>`;
+  const grid=(w,h,fn,flip,cls)=>{let o='';for(let yy=h-1;yy>=0;yy--)for(let xx=0;xx<w;xx++){const x=flip?w-1-xx:xx,y=flip?h-1-yy:yy;o+=fn(x,y)}return `<div class="fb ${cls||''}" style="--w:${w}">${o}</div>`};
+  const sel=S.gsel,M=g.moves||[],tg=new Set(sel?M.filter(m=>m.from[0]===sel[0]&&m.from[1]===sel[1]).map(m=>m.to.join()):[]),last=g.last;
+  if(v.kind==='ttt'||v.kind==='gomoku')return grid(g.n,g.n,(x,y)=>{const c=g.b[y*g.n+x];return cell(x,y,c==null?'':v.kind==='ttt'?(c?'◯':'✕'):(c?'⚪':'⚫'),(g.line||[]).some(l=>l[0]===x&&l[1]===y)?'win':'')},false,v.kind);
+  if(v.kind==='c4')return grid(7,6,(x,y)=>{const c=g.b[y*7+x];return cell(x,y,c==null?'':c?'🟡':'🔴',(g.line||[]).some(l=>l[0]===x&&l[1]===y)?'win':'')},false,'c4');
+  if(v.kind==='reversi')return grid(8,8,(x,y)=>{const c=g.b[y*8+x];return cell(x,y,c==null?((g.moves||[]).some(m=>m[0]===x&&m[1]===y)?'·':''):c?'⚪':'⚫')},false,'rev');
+  if(v.kind==='chess'||v.kind==='checkers')return grid(8,8,(x,y)=>{const c=g.b[y][x],dark=(x+y)%2===0;let h='';if(c)h=v.kind==='chess'?CH_U[c]:(c.c==='w'?(c.k?'⛁':'⛀'):(c.k?'⛃':'⛂'));
+    return cell(x,y,h,(dark?'dk':'lt')+(sel&&sel[0]===x&&sel[1]===y?' sel':'')+(tg.has(x+','+y)?' tg':'')+(last&&((last.from[0]===x&&last.from[1]===y)||(last.to[0]===x&&last.to[1]===y))?' last':''))},g.me===1,'chk');
+  if(v.kind==='sea'){const mine=new Set((g.mine||[]).flatMap(s=>s.cells.map(c=>c.join()))),fs=g.foeShots||{},ms=g.myShots||{};
+    return `<div class="fb-sea">${grid(10,10,(x,y)=>{const k=x+','+y,s=ms[k];return cell(x,y,s==='m'?'·':s?'✕':'',s?'shot '+s:'','foe')},false,'sea')}<small>🎯 поле соперника — стреляйте сюда</small>
+      ${grid(10,10,(x,y)=>{const k=x+','+y,s=fs[k];return `<span class="fb-c ${mine.has(k)?'ship':''} ${s?'shot '+s:''}">${s==='m'?'·':s?'✕':''}</span>`},false,'sea mine')}<small>🛡 мой флот</small></div>`}
+  const card=c=>`<span class="fl-card ${c.s==='d'||c.s==='h'?'red':''}">${({11:'В',12:'Д',13:'К',14:'Т'}[c.r]||c.r)}${({s:'♠',c:'♣',d:'♦',h:'♥'})[c.s]}</span>`;
+  if(v.kind==='poker')return `<div class="fl-table"><div>${(g.board||[]).map(card).join('')||'<small>стол пуст</small>'}</div><div>${(g.hole||[]).map(card).join('')}</div></div>`;
+  if(v.kind==='bj')return `<div class="fl-table"><div><small>Дилер</small> ${(g.dealer||[]).map(card).join('')}${g.dealerHidden?'<span class="fl-card back">?</span>':''}</div>${((g.hands||{})[S.me.id]||[]).map(h=>`<div>${h.cards.map(card).join('')}</div>`).join('')}</div>`;
+  const D=['','⚀','⚁','⚂','⚃','⚄','⚅'];
+  if(v.kind==='yacht')return `<div class="fl-dice">${g.dice.map((d,i)=>`<button class="${g.held[i]?'held':''}" data-act="ghold" data-v="${i}">${g.rolls?D[d]:'🎲'}</button>`).join('')}</div>`;
+  if(v.kind==='liar')return `<div class="fl-dice">${(g.mine||[]).map(d=>`<span>${D[d]}</span>`).join('')}</div>`;
+  return ''}
 function gHandFlat(v){/* without 3D (lite mode, old phone): the hand as buttons */
   const g=v.g;if(G3||!g||!g.hand)return '';const ok=new Set(gamePlayable(v));
   const lbl=c=>v.kind==='uno'?({s:'⊘',r:'⇄',d2:'+2',w:'🌈',w4:'+4'}[c.v]||c.v):(({11:'В',12:'Д',13:'К',14:'Т'}[c.r]||c.r)+({s:'♠',c:'♣',d:'♦',h:'♥'}[c.s]));
@@ -427,7 +474,8 @@ const initials=n=>String(n||'?').trim().split(/\s+/).map(w=>Array.from(w).find(c
 function avatar(u,size='',dot=true){
   if(!u)return `<span class="ava ${size}">?</span>`;
   /* Manasenger Pro: a glowing ring around the avatar and an emoji status in the corner */
-  return `<span class="ava ${size} ${u.pro&&!u.bot&&store.get('proRing','on')!=='off'?'pro-ring':''}" style="--c:${esc(u.color||'#5b8cff')}">${u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?`<i class="emo">${esc(u.emo)}</i>`:''}</span>`;
+  const ring=u.pro&&!u.bot&&store.get('proRing','on')!=='off';
+  return `<span class="ava ${size} ${ring?'pro-ring':''}" style="--c:${esc(u.color||'#5b8cff')}${ring&&u.ring?';--ring:'+ringBg(u.ring):''}">${u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?`<i class="emo">${esc(u.emo)}</i>`:''}</span>`;
 }
 function chatAvatar(c,size){
   if(c.type==='dm')return avatar(peerOf(c),size);
@@ -1912,6 +1960,7 @@ function onWS(m){
     case 'pro':{const was=S.me.pro;S.pro=m.pro;S.me.pro=m.pro.on||undefined;S.me.proUntil=m.pro.until;if(m.pro.on&&!was)toast('✦ Manasenger Pro активен! Спасибо 💜',4000);else if(m.pro.req&&m.pro.req.st==='no')toast('Заявка на Pro отклонена: '+(m.pro.req.why||''),5000);if($('#prob'))proDraw();return}
     case 'game':gameSet(m.g,m.why);return;
     case 'gameinv':gameInvBanner(m);return;
+    case 'gemote':gEmote(m);return;
     case 'adm':S.me.admin=m.admin||undefined;S.me.perms=m.perms;toast(m.admin?'🛡 Вам выданы права администратора':'Права администратора сняты',4000);renderSide();return;
     case 'proreq':S.proWait=m.n;if(m.from)toast('💳 Новая оплата Pro от '+m.from+' — проверьте в админ-панели',5000);{const x=$('#admReqN');if(x)x.textContent=m.n||'';}return;
     case 'upd':{const l=S.msgs[m.chat];if(l){const i=l.findIndex(x=>x.id===m.msg.id);if(i>=0)l[i]=m.msg}const c=S.chats[m.chat];if(c&&c.last&&c.last.id===m.msg.id)c.last=m.msg;if(S.cur===m.chat)frameMsgs();frameSide();return}
@@ -3489,6 +3538,37 @@ async function seClick(e){
 }
 
 /* =================================================================== PHOTOS: picker, editor, stickers, wallpapers */
+/* ---------- Pro: animated stickers and avatars from your own video or GIF ---------- */
+const RINGS={rainbow:['#7b5cff','#2f8cff','#22d3a6','#ffd04a','#ff5d9e'],gold:['#ffe08a','#c9922e','#fff3c4','#c9922e'],fire:['#ff3d00','#ffb300','#ff1744'],ice:['#b3e5fc','#4fc3f7','#e1f5fe'],
+  neon:['#ff00e6','#00fff0'],emerald:['#00c853','#69f0ae','#1de9b6'],violet:['#7c4dff','#e040fb'],sunset:['#ff7e5f','#feb47b','#ff5e62'],mono:['#ffffff','#8a8f9c']};
+const RINGN={rainbow:'Радуга',gold:'Золото',fire:'Огонь',ice:'Лёд',neon:'Неон',emerald:'Изумруд',violet:'Фиолет',sunset:'Закат',mono:'Серебро'};
+function ringBg(r){let c=RINGS[r];if(!c&&/^#[0-9a-f]{6}$/i.test(r||''))c=[r,'#ffffff',r];if(!c)c=RINGS.rainbow;return `conic-gradient(${c.concat(c[0]).join(',')})`}
+let GIFL=null;
+function gifLoad(){if(window.GIFMAKER)return Promise.resolve();if(GIFL)return GIFL;GIFL=import('/gifmaker.js?v='+((/[?&]v=([\w-]+)/.exec((document.querySelector('script[src*="app.js"]')||{}).src||'')||[])[1]||'1')).catch(e=>{GIFL=null;throw e});return GIFL}
+function pickAnim(mode){if(!S.me.pro){proSheet(mode==='avatar'?'Живая аватарка — в Manasenger Pro':'Анимированные стикеры — в Manasenger Pro');return}
+  const f=document.createElement('input');f.type='file';f.accept='video/*,image/gif';f.onchange=()=>{const x=f.files[0];if(!x)return;if(x.size>200e6)return toast('Файл слишком большой');animEditor(x,mode)};f.click()}
+function animEditor(file,mode){
+  const url=URL.createObjectURL(file),gif=/gif/.test(file.type);const A=S.anim={file,url,mode,start:0,len:mode==='avatar'?3:2,shape:mode==='avatar'?'square':'round',text:'',zoom:1,dur:0};
+  sheet(`<h2>${mode==='avatar'?'🌀 Живая аватарка':'🎞 Анимированный стикер'}</h2>
+    <div class="an-prev sh-${A.shape}" id="anPrev">${gif?`<img src="${url}" alt="">`:`<video src="${url}" id="anVid" autoplay loop muted playsinline></video>`}${mode!=='avatar'?'<b id="anTxt"></b>':''}</div>
+    ${gif?'<p class="hint" style="text-align:center">GIF будет обрезан до квадрата</p>':`<div class="section-t set-sec">Откуда начать</div><input type="range" id="anStart" min="0" max="1" step="0.05" value="0" style="width:100%">
+    <div class="section-t set-sec">Длина</div><div class="seg">${[1,2,3].map(n=>`<button class="${A.len===n?'on':''}" data-act="anlen" data-v="${n}">${n} с</button>`).join('')}</div>`}
+    <div class="section-t set-sec">Приблизить</div><input type="range" id="anZoom" min="1" max="2.5" step="0.05" value="1" style="width:100%">
+    ${mode!=='avatar'?`<div class="section-t set-sec">Форма</div><div class="seg">${[['round','Скруглённый'],['circle','Круг'],['square','Квадрат']].map(([k,n])=>`<button class="${A.shape===k?'on':''}" data-act="anshape" data-v="${k}">${n}</button>`).join('')}</div>
+    <div class="section-t set-sec">Подпись</div><input class="input" id="anText" maxlength="24" placeholder="Необязательно">`:''}
+    <div class="btns"><button class="gbtn primary" id="anGo" data-act="anmake">${mode==='avatar'?'Поставить на аватарку':'Создать стикер'}</button></div><p class="hint" id="anP"></p>`);
+  const v=$('#anVid');if(v){v.addEventListener('loadedmetadata',()=>{A.dur=v.duration||0;const r=$('#anStart');if(r){r.max=String(Math.max(0,A.dur-A.len));}},{once:true});
+    v.addEventListener('timeupdate',()=>{if(v.currentTime<A.start||v.currentTime>A.start+A.len)v.currentTime=A.start})}
+}
+async function animMake(){const A=S.anim;if(!A)return;const b=$('#anGo'),p=$('#anP');if(b)b.disabled=true;
+  try{let d;const small=/gif/.test(A.file.type)&&A.file.size<1.3e6&&A.zoom===1&&!A.text&&A.shape==='square';
+    if(small&&!window.ImageDecoder)d=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(A.file)});
+    else{if(p)p.textContent='Готовим…';await gifLoad();
+      d=await window.GIFMAKER.make(A.file,{start:A.start,len:A.len,shape:A.shape,zoom:A.zoom,text:A.text,size:A.mode==='avatar'?240:256,fps:A.mode==='avatar'?10:12,limit:A.mode==='avatar'?1.4e6:1.05e6},x=>{if(p)p.textContent='Создаём… '+Math.round(x*100)+'%'})}
+    if(A.mode==='avatar'){const r=await api('/api/profile',{avatar:d});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],r.me);closeLayer();renderSide();toast('🌀 Живая аватарка готова')}
+    else{const pk=await ownPack();const r=await api('/api/packs/add',{pack:pk,img:d});S.packs=r.packs;S.pk=pk;closeLayer();S.stk=true;renderStickers();toast('🎞 Анимированный стикер готов')}
+    URL.revokeObjectURL(A.url);S.anim=null}
+  catch(e){toast(e.message||'Не получилось');if(b)b.disabled=false;if(p)p.textContent=''}}
 function pickImage(cb){const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=()=>{if(f.files[0])cb(f.files[0])};f.click()}
 function loadImg(file){return new Promise((ok,bad)=>{if(!/^image\//.test(file.type))return bad(new Error('Это не картинка'));const u=URL.createObjectURL(file),i=new Image();i.onload=()=>ok(i);i.onerror=()=>bad(new Error('Не удалось открыть картинку'));i.src=u})}
 
@@ -3583,7 +3663,7 @@ function renderStickers(){
   }
   const p=curPack();
   const grid=!p?`<div class="stk-empty"><b>Своих стикеров пока нет</b><span>Сделай набор из фото в галерее и делись им с друзьями</span><button class="gbtn primary" data-act="newpack">${ic('plus')}Создать набор</button></div>`
-    :`<div class="stk-grid">${p.mine?`<button class="stk-add" data-act="stknew" title="Сделать стикер из фото">${ic('plus')}<small>Из фото</small></button>`:''}
+    :`<div class="stk-grid">${p.mine?`<button class="stk-add" data-act="stknew" title="Сделать стикер из фото">${ic('plus')}<small>Из фото</small></button><button class="stk-add" data-act="stkanim" title="Анимированный стикер из видео или GIF">🎞<small>Из видео${S.me.pro?'':' ✦'}</small></button>`:''}
       ${p.stickers.map(x=>`<button class="stk-it" data-act="stksend" data-id="${x.id}" data-pack="${p.id}" data-stk="${x.id}" title="Отправить"><img decoding="async" src="${esc(x.img)}" alt="Стикер" loading="lazy" decoding="async"></button>`).join('')}
       ${!p.stickers.length&&!p.mine?'<div class="stk-empty"><span>В наборе пока пусто</span></div>':''}</div>`;
   el.innerHTML=`<div class="stk-panel glass">${grid}
@@ -3881,6 +3961,12 @@ document.addEventListener('click',async e=>{
     case 'stk':S.stk=!S.stk;renderStickers();break;
     case 'stksend':sendSticker(el.dataset.pack,id);closeLayer();break;
     case 'stknew':closeLayer();pickImage(f=>imageEditor(f,'sticker'));break;
+    case 'stkanim':closeLayer();pickAnim('sticker');break;
+    case 'avaanim':closeLayer();pickAnim('avatar');break;
+    case 'anlen':{const A=S.anim;if(!A)break;A.len=+el.dataset.v;const r=$('#anStart');if(r)r.max=String(Math.max(0,A.dur-A.len));el.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===el));break}
+    case 'anshape':{const A=S.anim;if(!A)break;A.shape=el.dataset.v;const pv=$('#anPrev');if(pv)pv.className='an-prev sh-'+A.shape;el.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===el));break}
+    case 'anmake':animMake();break;
+    case 'proringc':{try{const r=await api('/api/profile',{ring:el.dataset.v});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],r.me);if(!el.dataset.v)delete S.me.ring;proDraw();renderSide();toast('Обводка обновлена')}catch(err){toast(err.message)}break}
     case 'stkdel':{try{const r=await api('/api/packs/del',{pack:el.dataset.pack,id});S.packs=r.packs;closeLayer();renderStickers()}catch(err){toast(err.message)}break}
     case 'pktab':S.pk=id;renderStickers();break;
     case 'newpack':newPackSheet();break;
@@ -3955,6 +4041,8 @@ document.addEventListener('click',async e=>{
     case 'gmenu':{const v=S.game;if(!v)break;sheet(`<h2>${GAME_INFO[v.kind].e} ${esc(v.name)}</h2><p class="hint">Код комнаты: <b>${esc(v.id)}</b></p>
       <div class="adm-acts">${v.st==='lobby'?'<button class="row" data-act="ginv"><span class="adm-ic">➕</span><span class="mid"><span class="nm">Пригласить друзей</span></span></button>':''}
       <button class="row" data-act="grules"><span class="adm-ic">📖</span><span class="mid"><span class="nm">Правила</span></span></button>
+      <button class="row" data-act="gsnd"><span class="adm-ic">🔊</span><span class="mid"><span class="nm">Звуки: ${store.get('gsnd','on')==='off'?'выключены':'включены'}</span></span></button>
+      <div class="set-row"><span class="mid"><b>🎨 Графика</b><small>${G3?['Экономная','Обычная','Высокая'][G3.level()]+' сейчас':'Без 3D'}</small></span></div><div class="seg">${[['auto','Авто'],['low','Экономная'],['high','Высокая'],['off','Без 3D']].map(([k,n])=>`<button class="${store.get('gq','auto')===k?'on':''}" data-act="gq" data-v="${k}">${n}</button>`).join('')}</div>
       ${v.host===S.me.id?'<button class="row bad" data-act="gend"><span class="adm-ic">⏹</span><span class="mid"><span class="nm">Завершить игру для всех</span></span></button>':''}
       <button class="row bad" data-act="gleave"><span class="adm-ic">🚪</span><span class="mid"><span class="nm">Выйти из игры</span></span></button></div>`);break}
     case 'grules':{const v=S.game;if(v)sheet(`<h2>📖 ${esc(GAME_INFO[v.kind].n)}</h2><p>${esc(GAME_INFO[v.kind].d)}</p><div class="btns"><button class="gbtn primary" data-act="gshow">К игре</button></div>`);break}
@@ -3966,6 +4054,12 @@ document.addEventListener('click',async e=>{
     case 'gleave':{if(!S.game)break;if(!confirm('Выйти из игры?'))break;try{await api('/api/game/leave',{id:S.game.id})}catch(err){}closeLayer();gameSet(null);break}
     case 'gend':{if(!S.game||!confirm('Завершить игру для всех?'))break;try{await api('/api/game/end',{id:S.game.id})}catch(err){toast(err.message)}closeLayer();gameSet(null);break}
     case 'gact':gAct(el.dataset.v);break;
+    case 'gemobar':S.gemobar=!S.gemobar;gameDraw();break;
+    case 'gemote':{S.gemobar=false;gameDraw();try{await api('/api/game/emote',{id:S.game.id,e:el.dataset.v})}catch(err){toast(err.message)}break}
+    case 'gsnd':{store.set('gsnd',store.get('gsnd','on')==='off'?'on':'off');toast(store.get('gsnd','on')==='off'?'Звуки игры выключены':'Звуки игры включены');closeLayer();break}
+    case 'gq':{store.set('gq',el.dataset.v);if(G3){G3.destroy();G3=null}closeLayer();gameOpen();toast('Графика: '+el.textContent);break}
+    case 'gcell':gamePick({kind:'cell',b:el.dataset.b,x:+el.dataset.x,y:+el.dataset.y});break;
+    case 'ghold':gAct('hold',{i:+el.dataset.v});break;
     case 'gresign':if(confirm('Сдаться?'))gAct('resign');break;
     case 'gpromo':{const P=S.gpromo;S.gpromo=null;if(P)gAct('move',{from:P.from,to:P.to,promo:el.dataset.v});break}
     case 'graise':{const x=+(($('#graise')||{}).value||0);S.graise=x;gAct('raise',{to:x});break}
@@ -4151,8 +4245,17 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!SV){if($('#layer').innerHTML)closeLayer();else if(S.reply||S.edit){S.reply=S.edit=null;renderCtx()}else if(SE||SC)goBack()}
   if(e.target.id==='txt'&&e.key==='ArrowUp'&&!e.target.value){const l=S.msgs[S.cur]||[];const m=[...l].reverse().find(x=>x.from===S.me.id&&x.text&&!x.del&&!x.pending);if(m){e.preventDefault();S.edit={m};e.target.value=m.text;renderCtx()}}
 });
+/* live sliders and fields (animated sticker editor, poker raise) */
+document.addEventListener('input',e=>{const id=e.target.id;
+  if(id==='anZoom'&&S.anim){S.anim.zoom=+e.target.value;const m=$('#anPrev');if(m)m.style.setProperty('--z',S.anim.zoom)}
+  if(id==='anText'&&S.anim){S.anim.text=e.target.value.trim();const t=$('#anTxt');if(t)t.textContent=S.anim.text}
+  if(id==='graise'){const b=$('#graisev');if(b)b.textContent=e.target.value;S.graise=+e.target.value}});
 document.addEventListener('change',async e=>{
-  if(e.target.id==='aifile'){aiFile(e.target.files[0]);e.target.value='';return}
+  if(e.target.id==='aifile')
+  if(e.target.id==='ringOwn'){try{const r=await api('/api/profile',{ring:e.target.value});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],r.me);proDraw();renderSide();toast('Обводка обновлена')}catch(err){toast(err.message)}return}{aiFile(e.target.files[0]);e.target.value='';return}
+  if(e.target.id==='anStart'&&S.anim){S.anim.start=+e.target.value;const v=$('#anVid');if(v)v.currentTime=S.anim.start}
+  if(e.target.id==='anZoom'&&S.anim){S.anim.zoom=+e.target.value;const m=$('#anPrev');if(m)m.style.setProperty('--z',S.anim.zoom)}
+  if(e.target.id==='anText'&&S.anim){S.anim.text=e.target.value.trim();const t=$('#anTxt');if(t)t.textContent=S.anim.text}
   if(e.target.id==='graise'){const b=$('#graisev');if(b)b.textContent=e.target.value;S.graise=+e.target.value}
   if(e.target.id==='proFile'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';try{S.proBuy=Object.assign(S.proBuy||{},{img:await shrink(f,1800,.85)});proDraw()}catch(err){toast(err.message)}return}
   if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';if(/^video\//.test(f.type)){sendVideoFile(f);return}try{const d=await (S.me.pro?shrink(f,2560,.9):shrink(f));sendMsg(d)}catch(err){toast(err.message)}}

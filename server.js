@@ -4,7 +4,7 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
 const GZ=new Map();
 /* version of the app files; the browser compares it with its own copy and reloads when they differ */
-const APP_VERSION=(()=>{try{return require('crypto').createHash('sha1').update(['app.js','pet.js','pet3d.js','games3d.js','fx.js','fxw.js','style.css','index.html','sw.js'].map(f=>fs.readFileSync(path.join(__dirname,'public',f))).join('')).digest('hex').slice(0,10)}catch(e){return 'dev'}})();
+const APP_VERSION=(()=>{try{return require('crypto').createHash('sha1').update(['app.js','pet.js','pet3d.js','games3d.js','gifmaker.js','fx.js','fxw.js','style.css','index.html','sw.js'].map(f=>fs.readFileSync(path.join(__dirname,'public',f))).join('')).digest('hex').slice(0,10)}catch(e){return 'dev'}})();
 const {WebSocketServer}=require('ws');
 
 /* ---------- config (.env for local runs, Environment in Render) ---------- */
@@ -80,7 +80,7 @@ const COLORS=['#5b8cff','#a35bff','#ff5b9c','#ff8f3d','#26c6a6','#3dbbff','#f2c9
 function hashPass(p,salt=crypto.randomBytes(16).toString('hex')){return {salt,hash:crypto.scryptSync(p,salt,64).toString('hex')}}
 function checkPass(p,rec){const h=crypto.scryptSync(p,rec.salt,64);return crypto.timingSafeEqual(h,Buffer.from(rec.hash,'hex'))}
 const ghost=u=>!!(u&&u.ghost&&isPro(u)); /* Pro «невидимка»: others don't see online, last seen and read marks */
-const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,emo:isPro(u)&&u.emo||undefined,bot:u.bot||undefined});
+const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,emo:isPro(u)&&u.emo||undefined,ring:isPro(u)&&u.ring||undefined,bot:u.bot||undefined});
 /* message styles: a colour and a frame for your messages, seen by everyone */
 const BUBBLE_STYLES=['','ocean','sunset','grape','mint','candy','lava','neon','galaxy','gold','night','cloud','comic'];
 const BUBBLE_FRAMES=['','hearts','stars','flowers','crown','cat','fire','snow','music','butterfly','lace','rainbow'];
@@ -483,7 +483,11 @@ API['POST /api/profile']=(req,res,b,u)=>{
   /* Pro: an emoji status next to the avatar */
   if(b.emo!==undefined){const e=String(b.emo||'').trim();if(e&&!isPro(u))throw E(402,'Эмодзи-статус есть в Manasenger Pro');
     if(e&&(e.length>16||/[\p{L}\p{N}<>&"']/u.test(e)||!/\p{Extended_Pictographic}/u.test(e)))throw E(400,'Нужен один эмодзи');u.emo=e}
-  if(b.avatar!==undefined){const a=cleanImg(b.avatar);if(a.length>300e3)throw E(413,'Аватар слишком большой');u.avatar=a?putImg(a):''}
+  if(b.avatar!==undefined){const gif=String(b.avatar||'').startsWith('data:image/gif');if(gif&&!isPro(u))throw E(402,'Анимированная аватарка — в Manasenger Pro');
+    const a=cleanImg(b.avatar,gif);if(a.length>(gif?2.1e6:300e3))throw E(413,'Аватар слишком большой');u.avatar=a?putImg(a):''}
+  /* Pro: the colour of the ring around the avatar — a ready style or your own colour */
+  if(b.ring!==undefined){const r2=String(b.ring||'');if(r2&&!isPro(u))throw E(402,'Цвет обводки — в Manasenger Pro');
+    if(r2&&!/^(rainbow|gold|fire|ice|neon|emerald|violet|sunset|mono|#[0-9a-fA-F]{6})$/.test(r2))throw E(400,'Нет такого цвета');u.ring=r2||undefined}
   if(b.newPassword){
     if(!checkPass(String(b.password||''),u.pass))throw E(401,'Текущий пароль неверный');
     if(String(b.newPassword).length<6)throw E(400,'Новый пароль — минимум 6 символов');
@@ -569,10 +573,12 @@ API['GET /api/calls']=(req,res,b,u)=>{
 
 /* ---------- sticker packs: anyone can make packs from photos and share them; friends add a pack with one tap ---------- */
 const MAX_STICKER=260e3,PACK_MAX=120,OWN_PACKS=30,HAVE_PACKS=60;
-function cleanSticker(v){
-  const s=String(v||'');
-  if(s.length>MAX_STICKER*1.37)throw E(413,'Стикер слишком большой');
-  if(!/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s))throw E(400,'Это не картинка');
+function cleanSticker(v,pro){
+  const s=String(v||'');const gif=s.startsWith('data:image/gif');
+  /* Pro: animated stickers (GIF made from your video or GIF), up to 1,5 MB */
+  if(gif&&!pro)throw E(402,'Анимированные стикеры — в Manasenger Pro');
+  if(s.length>(gif?1.5e6:MAX_STICKER)*1.37)throw E(413,'Стикер слишком большой');
+  if(!/^data:image\/(png|webp|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(s))throw E(400,'Это не картинка');
   return s;
 }
 const packOut=(p,uid)=>({id:p.id,name:p.name,owner:p.owner,ownerName:(DB.users[p.owner]||{}).name||'',stickers:p.stickers,mine:p.owner===uid});
@@ -619,7 +625,7 @@ API['POST /api/packs/add']=(req,res,b,u)=>{
     const c=DB.chats[String(b.chat||'')];if(!member(c,u.id))throw E(404,'Чат не найден');
     const m=(DB.msgs[c.id]||[]).find(x=>x.id===String(b.fromMsg));if(!m||!(m.sticker||m.img))throw E(404,'Стикер не найден');
     img=m.sticker||m.img;
-  }else img=putImg(cleanSticker(b.img));
+  }else img=putImg(cleanSticker(b.img,isPro(u)));
   if(p.stickers.some(x=>x.img===img))throw E(409,'Этот стикер уже есть в наборе');
   p.stickers.push({id:'s'+rid(6),img});mark('p:'+p.id);pushPack(p);
   return {packs:userPacks(u)};
@@ -1224,7 +1230,9 @@ const PRO_FEATURES=[['🎮','Игры с друзьями','Уно, Дурак �
   ['⏪','Что я пропустил(а)','ИИ пересказывает непрочитанное в чате за пару секунд'],
   ['❄️','Заморозка серии','пропустили день — огонёк и Серийчик не пропадут (раз в неделю)'],
   ['👻','Невидимка','никто не видит, что вы в сети, когда были и прочитали ли сообщение'],
-  ['🌈','Сияющая аватарка','переливающееся кольцо вокруг аватарки — видят все'],
+  ['🌈','Сияющая аватарка','переливающееся кольцо вокруг аватарки любого цвета — готовые стили или свой цвет'],
+  ['🎞','Анимированные стикеры','делайте стикеры из своих видео и GIF — кусочек до 3 секунд, круг, скругление или квадрат'],
+  ['🌀','Живая аватарка','анимированная аватарка из видео или GIF'],
   ['😎','Эмодзи-статус','свой эмодзи на аватарке рядом с именем'],
   ['🌌','Живые обои','медленно переливающиеся обои для чатов'],
   ['🎆','Эффекты Серийчика','салют, галактика и орбита в 3D, редкие окраски, материалы и наряды'],

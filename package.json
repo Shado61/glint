@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "build:pet": "esbuild src/pet3d.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=public/pet3d.js",
-    "build:games": "esbuild src/games3d.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=public/games3d.js"
+    "build:games": "esbuild src/games3d.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=public/games3d.js",
+    "build:gif": "esbuild src/gifmaker.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=public/gifmaker.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
@@ -20,6 +21,7 @@
   "private": true,
   "devDependencies": {
     "esbuild": "^0.28.2",
+    "gifenc": "^1.0.3",
     "three": "^0.187.0"
   }
 }
