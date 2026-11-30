@@ -67,6 +67,9 @@ async function flushNow(){
 function flush(){flushing=flushing.then(flushNow).catch(e=>console.error('[db]',e.message));return flushing}
 setInterval(flush,1500).unref();
 for(const s of ['SIGINT','SIGTERM'])process.on(s,()=>flush().finally(()=>process.exit(0)));
+/* one bad request must not take the whole messenger down (and lose what is not saved yet) */
+process.on('uncaughtException',e=>{console.error('[crash]',e&&e.stack||e);flush().catch(()=>{})});
+process.on('unhandledRejection',e=>{console.error('[promise]',e&&e.stack||e)});
 
 /* ---------- helpers ---------- */
 const now=()=>Date.now();
@@ -1120,6 +1123,9 @@ async function aiStream(req,res,u){
   catch(e){line({error:e.code?e.message:'ИИ не ответил'});if(!e.code)console.error(e)}
   res.end();
 }
+/* errors from people's phones and computers land in the server log, so they can be fixed */
+API['POST /api/clog']=(req,res,b,u)=>{if(!limit('clog:'+(u?u.id:'anon'),30,3600e3))return {ok:true};
+  const t=v=>String(v||'').slice(0,600).replace(/[\r\n]+/g,' | ');console.log('[client]',u?u.username:'-',t(b&&b.v),t(b&&b.msg),t(b&&b.at));return {ok:true}};
 API['POST /api/push/test']=async(req,res,b,u)=>{
   need(u);if(!webpush)return {sent:0,error:'на сервере нет модуля уведомлений'};
   const subs=u.push||[];
@@ -1128,6 +1134,8 @@ API['POST /api/push/test']=async(req,res,b,u)=>{
   return {sent:subs.length,results:out};
 };
 
+const SENT=new Map(); /* user|client id -> message id, for 15 minutes: repeated sends are not doubled */
+setInterval(()=>{const t=now()-15*60e3;for(const [k,v] of SENT)if(v.ts<t)SENT.delete(k)},60e3).unref();
 function onSocket(ws,u){
   if(!SOCKS.has(u.id))SOCKS.set(u.id,new Set());
   SOCKS.get(u.id).add(ws);
@@ -1153,8 +1161,12 @@ function handle(ws,u,m){
   const c=m.chat?DB.chats[String(m.chat)]:null;
   switch(m.t){
     case 'vis':ws.vis=!!m.v;return;
+    case 'ping':ws.send('{"t":"pong"}');return;
     case 'send':{
       if(!member(c,u.id))throw E(404,'Чат не найден');
+      /* the phone may send the same message again after a bad connection (it never heard back): the copy is ignored */
+      const dk=m.cid?u.id+'|'+String(m.cid).slice(0,40):null,dup=dk&&SENT.get(dk);
+      if(dup){ws.send(JSON.stringify({t:'ack',cid:m.cid,id:dup.id,chat:c.id}));return}
       if(!limit('msg:'+u.id,30,10e3))throw E(429,'Слишком быстро');
       const text=String(m.text||'').slice(0,MAX_TEXT).trim(),img=cleanImg(m.img);
       let stk=null,pk=null;
@@ -1173,7 +1185,8 @@ function handle(ws,u,m){
       if(m.once&&!stk&&(msg.img||msg.media)&&c.type!=='self')msg.once={k:msg.img?'photo':msg.media.k,dur:msg.media?msg.media.dur:0,seen:[]};
       if(msg.once&&msg.media){const md=DB.media[msg.media.url.slice(7)];if(md){md.once=true;mark('x:'+msg.media.url.slice(7))}}
       if(m.reply){const r=(DB.msgs[c.id]||[]).find(x=>x.id===String(m.reply));if(r&&!r.del)msg.reply={id:r.id,from:r.from,text:(r.text||(r.img?'📷 Фото':r.sticker?'Стикер':r.media?{voice:'🎤 Голосовое',round:'⭕ Видеосообщение',video:'🎬 Видео'}[r.media.k]:'')).slice(0,120)}}
-      sendMsgTo(c,u,msg);ws.send(JSON.stringify({t:'ack',cid:m.cid,id:msg.id}));
+      if(dk)SENT.set(dk,{id:msg.id,ts:now()});
+      ws.send(JSON.stringify({t:'ack',cid:m.cid,id:msg.id,chat:c.id}));sendMsgTo(c,u,msg);
       return;
     }
     case 'fwd':{ /* forward a message to another chat (or to Saved Messages) */

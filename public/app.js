@@ -81,6 +81,12 @@ document.documentElement.classList.toggle('lite',isLite());
 const WIN=isLite()?50:IOS?60:matchMedia('(pointer:coarse)').matches?80:120; /* messages kept on screen at once; older ones appear on demand */
 
 /* ---------- helpers ---------- */
+/* errors anywhere in the app: logged on the server (a few per hour), the app keeps working */
+let errN=0;
+function reportErr(e,at){try{console.error(e);if(++errN>15)return;const msg=String(e&&(e.stack||e.message)||e).slice(0,600);
+  fetch('/api/clog',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,at:at||'',v:document.documentElement.dataset.v||''})}).catch(()=>{})}catch(x){}}
+addEventListener('error',e=>{if(e.error)reportErr(e.error,'global')});
+addEventListener('unhandledrejection',e=>reportErr(e.reason,'promise'));
 async function api(path,body){
   const r=await fetch(path,body===undefined?{credentials:'same-origin'}:{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   let j=null;try{j=await r.json()}catch(e){}
@@ -388,7 +394,8 @@ function pushSetup(){
 /* the server sends notifications only while Manasenger is not on screen */
 const sendVis=()=>wsSend({t:'vis',v:!document.hidden&&document.hasFocus()});
 ['visibilitychange','focus','blur'].forEach(ev=>(ev==='visibilitychange'?document:window).addEventListener(ev,sendVis));
-function setMe(r){if(!ICE)setTimeout(()=>iceServers().catch(()=>{}),2500); /* call relays are fetched ahead, so the first call starts without waiting */
+let outDone=false;
+function setMe(r){if(!outDone&&r.me){outDone=true;S.me=S.me||r.me;try{outRestore()}catch(e){}}if(!ICE)setTimeout(()=>iceServers().catch(()=>{}),2500); /* call relays are fetched ahead, so the first call starts without waiting */
   if('ann' in r)showAnn(r.ann);S.packs=r.packs||[];S.contacts=r.contacts||{};S.stars=new Set(r.stars||[]);if(r.tz!=null)S.tz=r.tz;if(S.pk!=='emoji'&&S.packs.length&&!S.packs.some(p=>p.id===S.pk))S.pk=S.packs[0].id}
 function renderShell(){
   $('#app').innerHTML=`<nav class="rail glass" id="rail" aria-label="Серверы"></nav><aside class="side glass" id="side"></aside><main class="main glass" id="main"></main>`;
@@ -543,7 +550,7 @@ async function openChat(id){
     m.style.transition='transform .42s cubic-bezier(.32,.72,0,1)';m.style.transform='translate3d(0,0,0)';if(sd){sd.style.transition='transform .42s cubic-bezier(.32,.72,0,1),filter .42s';sd.style.transform='translate3d(-28%,0,0)';sd.style.filter='brightness(.75)'}
     clearTimeout(S.pushT);S.pushT=setTimeout(()=>{m.style.transition='';m.style.transform='';if(sd){sd.style.transition='';sd.style.transform='';sd.style.filter=''}a.classList.remove('peek','pushing');petFloat()},430)}}
   if(!S.msgs[id]){
-    try{const r=await api('/api/messages?chat='+id);S.msgs[id]=mergeMsgs(r.messages,S.msgs[id]);S.more[id]=r.more}catch(e){toast(e.message);S.msgs[id]=S.msgs[id]||[]}
+    try{const r=await api('/api/messages?chat='+id);S.msgs[id]=outInto(id,mergeMsgs(r.messages,S.msgs[id]));S.more[id]=r.more}catch(e){toast(e.message);S.msgs[id]=S.msgs[id]||[]}
     if(S.cur===id)renderMsgs(true);
   }
   markRead();
@@ -1030,13 +1037,12 @@ function sendMsg(img){
   const text=t.value.trim();
   if(S.edit){if(text)wsSend({t:'edit',chat:c.id,id:S.edit.m.id,text});S.edit=null;t.value='';autosize(t);renderCtx();return}
   if(!text&&!img)return;
-  if(!WS||WS.readyState!==1){toast('Нет связи. Переподключаемся…');return}
   const cid='c'+(++cidN)+Date.now();
   const tmp={id:cid,from:S.me.id,ts:Date.now(),text,pending:true};if(img)tmp.img=img;
   if(S.reply)tmp.reply={id:S.reply.m.id,from:S.reply.m.from,text:(S.reply.m.text||'📷 Фото').slice(0,120)};
   (S.msgs[c.id]=S.msgs[c.id]||[]).push(tmp);
   const once=!!(img&&S.once&&c.type!=='self');if(once){tmp.once={k:'photo',seen:[]};S.once=false;renderOnceBtn()}
-  wsSend({t:'send',chat:c.id,text,img,once,reply:S.reply&&S.reply.m.id,cid});
+  outSend(c.id,{t:'send',chat:c.id,text,img,once,reply:S.reply&&S.reply.m.id,cid},tmp);
   S.reply=null;t.value='';S.draft[c.id]='';autosize(t);renderCtx();renderMsgs(true);
 }
 /* images are shrunk in the browser before sending: max 1600 px, JPEG */
@@ -1087,8 +1093,8 @@ async function sendMedia(blob,media,text){
     const r=await uploadMedia(blob,media.k,p=>{tmp.media.progress=p;if(Date.now()-last>250){last=Date.now();const el=document.querySelector(`.m[data-id="${cid}"] .rnd-t, .m[data-id="${cid}"] .vm-t, .m[data-id="${cid}"] .vid-t`);if(el)el.innerHTML=(media.k==='round'?'<i class="spin"></i>':'')+p+'%'}});
     tmp.media.url=r.url;
     const out={k:media.k,url:r.url,dur:media.dur};if(media.wave)out.wave=media.wave;if(media.mirror)out.mirror=1;if(media.w){out.w=media.w;out.h=media.h}if(media.poster)out.poster=media.poster;
-    if(!wsSend({t:'send',chat:c.id,text:text||'',media:out,once,reply,cid}))throw new Error('Нет связи. Переподключаемся…');
-  }catch(e){toast(e.message);const l=S.msgs[c.id],i=l.indexOf(tmp);if(i>=0)l.splice(i,1);renderMsgs()}
+    outSend(c.id,{t:'send',chat:c.id,text:text||'',media:out,once,reply,cid},tmp); /* no connection right now: it goes when it is back */
+  }catch(e){toast(e.message);const l=S.msgs[c.id]||[],i=l.indexOf(tmp);if(i>=0)l.splice(i,1);try{URL.revokeObjectURL(tmp.media.local)}catch(x){}renderMsgs()}
 }
 /* a video from the gallery: its length, size and a still picture for the bubble */
 async function sendVideoFile(f){
@@ -1437,19 +1443,44 @@ let deferredInstall=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e});
 
 /* =================================================================== WEBSOCKET */
-let WS=null,wsTry=0,wsTimer=null;
+let WS=null,wsTry=0,wsTimer=null,wsLastIn=Date.now();
+/* ---------- outbox: a message stays here until the server confirms it (ack). After a drop it is sent again with the same id
+   and the server ignores copies, so nothing is lost and nothing is doubled. Text ones survive closing the app too. ---------- */
+const OUTBOX=new Map(); /* cid -> {chat,p,tmp} */
+function outSave(){try{store.set('outbox',[...OUTBOX.values()].filter(x=>!x.p.img&&!x.p.media||x.p.media).map(x=>({chat:x.chat,p:x.p,ts:x.tmp?x.tmp.ts:Date.now()})).slice(-50))}catch(e){}}
+function outSend(chat,p,tmp){OUTBOX.set(p.cid,{chat,p,tmp});outSave();wsSend(p)}
+function outFlush(){OUTBOX.forEach(x=>wsSend(x.p))}
+function outRestore(){ /* left from last time the app was open: shown as "sending" and sent again */
+  const l=store.get('outbox',[]);if(!Array.isArray(l))return;
+  l.forEach(x=>{if(!x||!x.p||!x.p.cid||Date.now()-(x.ts||0)>36e5*6)return;
+    const tmp={id:x.p.cid,from:S.me.id,ts:x.ts||Date.now(),text:x.p.text||'',pending:true};if(x.p.media)tmp.media=Object.assign({},x.p.media);
+    OUTBOX.set(x.p.cid,{chat:x.chat,p:x.p,tmp})});outSave()}
+/* the pending copies are put back into a chat after its history was loaded again */
+function outInto(chat,list){OUTBOX.forEach(x=>{if(x.chat===chat&&x.tmp&&!list.some(m=>m.id===x.tmp.id))list.push(x.tmp)});return list}
+function onAck(m){const x=OUTBOX.get(m.cid);OUTBOX.delete(m.cid);outSave();if(!x||!x.tmp)return;
+  const l=S.msgs[x.chat];if(!l)return;
+  if(l.some(v=>v.id===m.id&&v!==x.tmp)){const i=l.indexOf(x.tmp);if(i>=0)l.splice(i,1);if(S.cur===x.chat)frameMsgs();return}
+  x.tmp.id=m.id} /* the real message (t:'msg') replaces it right after */
+/* a dead connection on a phone often never says it closed: we ping, and if nothing comes for a while we reconnect */
+function wsKick(){if(WS){const o=WS;o.onclose=o.onmessage=o.onopen=null;try{o.close()}catch(e){}}WS=null;clearTimeout(wsTimer);wsTry++;connect()}
+setInterval(()=>{if(!S.me||S.banned||document.hidden)return;
+  if(WS&&WS.readyState===1){if(Date.now()-wsLastIn>50e3)return wsKick();if(Date.now()-wsLastIn>20e3)wsSend({t:'ping'})}},10e3);
+addEventListener('online',()=>{if(S.me&&!S.banned&&(!WS||WS.readyState>1))wsKick()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!S.me||S.banned)return;
+  if(!WS||WS.readyState>1)wsKick();else if(WS.readyState===1&&Date.now()-wsLastIn>20e3){wsSend({t:'ping'});setTimeout(()=>{if(Date.now()-wsLastIn>8e3&&WS&&WS.readyState===1)wsKick()},6e3)}});
 function connect(){
   clearTimeout(wsTimer);
   WS=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws`);
   WS.onopen=async()=>{
     if(wsTry>0){ /* back after a drop: catch up on what was missed */
       try{const r=await api('/api/me');if(!r.me)return location.reload();r.chats.forEach(c=>S.chats[c.id]=c);r.users.forEach(u=>S.users[u.id]=u);S.servers={};(r.servers||[]).forEach(g=>S.servers[g.id]=g);setMe(r);loadStories();if(VC)voiceRejoin();
-        if(S.cur){const m=await api('/api/messages?chat='+S.cur);S.msgs[S.cur]=m.messages;S.more[S.cur]=m.more}
+        if(S.cur){const m=await api('/api/messages?chat='+S.cur);S.msgs[S.cur]=outInto(S.cur,m.messages);S.more[S.cur]=m.more}
         Object.keys(S.msgs).forEach(k=>{if(k!==S.cur)delete S.msgs[k]});renderSide();renderMsgs();renderStatus();markRead();updateTitle()}catch(e){}
     }
-    wsTry=0;sendVis();
+    wsTry=0;wsLastIn=Date.now();sendVis();outFlush();
   };
-  WS.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}onWS(m)};
+  WS.onmessage=e=>{wsLastIn=Date.now();let m;try{m=JSON.parse(e.data)}catch(x){return}
+    try{onWS(m)}catch(x){reportErr(x,'ws:'+m.t)}}; /* one broken event must not stop the rest */
   WS.onclose=()=>{wsTry++;wsTimer=setTimeout(connect,Math.min(15000,600*2**Math.min(wsTry,5)))};
 }
 function wsSend(o){if(WS&&WS.readyState===1){WS.send(JSON.stringify(o));return true}return false}
@@ -1463,7 +1494,10 @@ function onWS(m){
     case 'msg':{
       const c=S.chats[m.chat];if(!c)return;
       const l=S.msgs[m.chat]||(S.cur===m.chat?(S.msgs[m.chat]=[]):null);
-      if(l){if(!l.some(x=>x.id===m.msg.id)){
+      const same=l?l.findIndex(x=>x.id===m.msg.id):-1;
+      if(same>=0&&l[same].pending){const o=l[same];if(o.media&&o.media.local)setTimeout(()=>{try{URL.revokeObjectURL(o.media.local)}catch(e){}},30000);
+        if(o.media&&o.media.local&&m.msg.media)m.msg.media.posterLocal=o.media.posterLocal;l[same]=m.msg}
+      else if(l){if(!l.some(x=>x.id===m.msg.id)){
         if(m.msg.from===S.me.id){const i=l.findIndex(x=>x.pending&&(m.msg.once?x.once&&x.once.k===m.msg.once.k&&(x.text||'')===(m.msg.text||'')&&(x.once.k==='photo'||x.media&&x.media.url):m.msg.media?x.media&&x.media.url===m.msg.media.url:!x.media&&x.text===m.msg.text&&!!x.img===!!m.msg.img));if(i>=0){if(l[i].media&&l[i].media.local)setTimeout(()=>URL.revokeObjectURL(l[i]&&l[i].media&&l[i].media.local||''),30000);l.splice(i,1)}}
         l.push(m.msg)}}
       c.last=m.msg;
@@ -1479,7 +1513,8 @@ function onWS(m){
       if(S.tab==='calls'&&m.msg.call)S.calls=null;
       return;
     }
-    case 'ack':return;
+    case 'ack':onAck(m);return;
+    case 'pong':return;
     case 'upd':{const l=S.msgs[m.chat];if(l){const i=l.findIndex(x=>x.id===m.msg.id);if(i>=0)l[i]=m.msg}const c=S.chats[m.chat];if(c&&c.last&&c.last.id===m.msg.id)c.last=m.msg;if(S.cur===m.chat)frameMsgs();frameSide();return}
     case 'read':{const c=S.chats[m.chat];if(!c)return;c.read=c.read||{};c.read[m.user]=m.ts;if(S.cur===m.chat)frameMsgs();return}
     case 'typing':{
@@ -1487,7 +1522,8 @@ function onWS(m){
       t[m.user]=setTimeout(()=>{delete t[m.user];if(S.cur===m.chat)frameStatus();frameSide()},4000);
       if(S.cur===m.chat)frameStatus();frameSide();return;
     }
-    case 'user':{const ob=JSON.stringify((S.users[m.user.id]||{}).bubble||null);S.users[m.user.id]=Object.assign(S.users[m.user.id]||{},m.user);if(m.user.id===S.me.id)S.me=S.users[m.user.id];frameSide();frameStatus();if(ob!==JSON.stringify(m.user.bubble||null))frameMsgs();return}
+    case 'user':{if(m.user.online===false)for(const k in S.typing){const t=S.typing[k];if(t&&t[m.user.id]){clearTimeout(t[m.user.id]);delete t[m.user.id]}}
+      const ob=JSON.stringify((S.users[m.user.id]||{}).bubble||null);S.users[m.user.id]=Object.assign(S.users[m.user.id]||{},m.user);if(m.user.id===S.me.id)S.me=S.users[m.user.id];frameSide();frameStatus();if(ob!==JSON.stringify(m.user.bubble||null))frameMsgs();return}
     case 'chat':{m.users.forEach(u=>S.users[u.id]=Object.assign(S.users[u.id]||{},u));
       if(!m.chat.members.includes(S.me.id)){delete S.chats[m.chat.id];if(S.cur===m.chat.id)closeChat();else frameSide();return}
       const was=S.chats[m.chat.id];S.chats[m.chat.id]=Object.assign(was||{},m.chat);if(!m.chat.streak)delete S.chats[m.chat.id].streak;
@@ -1497,7 +1533,7 @@ function onWS(m){
     case 'signedout':{S.banned=true;try{WS.onclose=null;WS.close()}catch(e){}toast(m.reason||'Сеанс завершён',4000);store.set('tok','');setTimeout(()=>location.reload(),2500);return}
     case 'banned':{S.banned=true;try{WS.onclose=null;WS.close()}catch(e){}$('#app').innerHTML=`<div class="auth"><div class="card glass empty"><b>⛔ Аккаунт заблокирован</b>${esc(m.reason||'Администратор заблокировал этот аккаунт')}</div></div>`;return}
     case 'error':{
-      if(m.cid){const l=S.msgs[S.cur];if(l){const i=l.findIndex(x=>x.id===m.cid);if(i>=0)l.splice(i,1);frameMsgs()}}
+      if(m.cid){const x=OUTBOX.get(m.cid);OUTBOX.delete(m.cid);outSave();const l=S.msgs[x?x.chat:S.cur];if(l){const i=l.findIndex(v=>v.id===m.cid);if(i>=0)l.splice(i,1);frameMsgs()}}
       toast(m.error);if(CALL&&CALL.state==='calling'&&!CALL.id)hangup(true);return;
     }
     case 'call-started':case 'call-incoming':case 'call-accepted':case 'call-end':case 'rtc':case 'call-waiting':case 'call-reached':return onCallMsg(m);
@@ -2151,6 +2187,10 @@ function cleanupCall(){padStop();SPK.nodes.forEach(x=>{try{x.n.disconnect()}catc
   try{CALL.pc&&CALL.pc.close()}catch(e){}
   if(CALL.fx)CALL.fx.stop();
   [CALL.local,CALL.screenStream].forEach(s=>s&&s.getTracks().forEach(t=>t.stop()));
+  /* let go of the picture and sound right away (otherwise phones keep the decoder and memory busy until the page reloads) */
+  try{if(CALL.remote)CALL.remote.getTracks().forEach(t=>CALL.remote.removeTrack(t))}catch(e){}
+  document.querySelectorAll('#callEl video,#callEl audio,#miniCall video,#miniCall audio').forEach(v=>{try{v.pause();v.srcObject=null}catch(e){}});
+  if(CALL.dc)try{CALL.dc.close()}catch(e){}
   CALL=null;const el=$('#callEl');if(el)el.remove();const mc=$('#miniCall');if(mc)mc.remove();
   if($('.fx-panel'))closeLayer();
   if(S.tab==='calls'){S.calls=null;renderSide()}
