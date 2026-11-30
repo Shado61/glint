@@ -1335,3 +1335,12 @@ html.kb .todown{bottom:78px}
 .pet-look-row{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid rgba(255,255,255,.07)}
 .pet-look-row .mid{flex:1;min-width:0}.pet-look-row b{display:block}.pet-look-row small{color:var(--fg2);font-size:12px}
 .pl-svg svg{width:44px;height:44px;display:block}
+/* remote control */
+.tag-rc{position:absolute;left:50%;top:calc(64px + var(--safe-t));transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;background:#d92c3a;color:#fff;font-weight:600;font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,0,.35);max-width:calc(100% - 24px)}
+.tag-rc span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag-rc.ctl{background:#2f6fe0}
+.tag-rc .gbtn{background:#fff!important;color:#d92c3a!important;flex:none;min-height:32px;padding:0 14px}
+.tag-rc.ctl .gbtn{color:#2f6fe0!important}
+.cbtn.wait{animation:pulse 1.2s infinite}
+#rv.rc-on{cursor:default;touch-action:none}
+.call.idle .tag-rc{opacity:1!important}

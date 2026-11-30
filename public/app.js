@@ -20,6 +20,7 @@ const P={
   videoOff:'<path d="M10.7 6H14a2 2 0 0 1 2 2v3.3l1 1L22 8v8"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><path d="m2 2 20 20"/>',
   mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/>',
   micOff:'<path d="m2 2 20 20"/><path d="M18.9 13.2A7 7 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v3a3 3 0 0 0 5.1 2.1M12 19v3"/>',
+  mouse:'<path d="M4 3l7 17 2.5-7.5L21 10z"/><path d="m13 13 6 6"/>',
   screen:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m9 10 3-3 3 3M12 7v6"/>',
   flip:'<path d="M20 5h-3.2l-1.8-2H9L7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z"/><path d="m15 13-3 3-3-3M9 11l3-3 3 3"/>',
   end:'<path d="M10.7 13.3a13 13 0 0 0 3.9 2.4l1.5-1.5a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3.2 6.2 2 2 0 0 1 5.1 4h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.8 12"/><path d="m22 2-20 20"/>',
@@ -2073,6 +2074,10 @@ async function makePC(){
   const pc=CALL.pc=new RTCPeerConnection({iceServers:await iceServers(),bundlePolicy:'max-bundle',iceCandidatePoolSize:2});
   pc.onicecandidate=e=>{if(e.candidate&&CALL)wsSend({t:'rtc',callId:CALL.id,data:{cand:e.candidate.toJSON()}})};
   pc.ontrack=e=>{if(!CALL)return;CALL.remote.addTrack(e.track);attachRemote()};
+  /* remote control: two data channels agreed on both sides in advance (no extra negotiation):
+     «rck» — reliable, in order: requests, clicks, keys; «rcm» — no retries: mouse movement, the newest wins */
+  try{CALL.dck=pc.createDataChannel('rck',{negotiated:true,id:11,ordered:true});CALL.dcm=pc.createDataChannel('rcm',{negotiated:true,id:12,ordered:false,maxRetransmits:0});
+    [CALL.dck,CALL.dcm].forEach(ch=>{ch.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}rcMsg(d)}})}catch(e){}
   /* reconnection: the caller restarts the network path; the other side asks the caller to do it */
   pc.onnegotiationneeded=async()=>{
     if(!CALL||CALL.dir!=='out'||!CALL.negotiated||CALL.pc!==pc)return;
@@ -2228,12 +2233,12 @@ async function onCallMsg(m){
       }else if(d.cand){
         if(pc.remoteDescription)await pc.addIceCandidate(d.cand).catch(()=>{});else CALL.pending.push(d.cand);
       }else if(d.restart){if(CALL.dir==='out'){try{pc.restartIce()}catch(e){}}}
-      else if(d.state){CALL.rs=Object.assign(CALL.rs,d.state);renderCall()}
+      else if(d.state){CALL.rs=Object.assign(CALL.rs,d.state);if(!CALL.rs.screen&&(CALL.rcCtl||CALL.rcWait)){CALL.rcWait=false;if(CALL.rcCtl){rcBind(false);CALL.rcCtl=false;toast('Демонстрация закончилась — управление отключено')}}renderCall()}
       else if(d.pad)padHeard(CALL.peer&&CALL.peer.id,d.pad);
     }catch(e){console.error(e)}
   }
 }
-function sendState(){if(CALL&&CALL.id)wsSend({t:'rtc',callId:CALL.id,data:{state:{cam:CALL.cam,screen:CALL.screen,mic:CALL.mic}}})}
+function sendState(){if(CALL&&CALL.id)wsSend({t:'rtc',callId:CALL.id,data:{state:{cam:CALL.cam,screen:CALL.screen,mic:CALL.mic,rcOk:!!(window.mnDesktop&&window.mnDesktop.rcAsk)}}})}
 function hangup(silent){
   if(!CALL)return;
   if(CALL.id)wsSend({t:CALL.state==='ringing'?'call-reject':'call-end',callId:CALL.id});
@@ -2249,7 +2254,7 @@ function cleanupCall(){padStop();SPK.nodes.forEach(x=>{try{x.n.disconnect()}catc
   /* let go of the picture and sound right away (otherwise phones keep the decoder and memory busy until the page reloads) */
   try{if(CALL.remote)CALL.remote.getTracks().forEach(t=>CALL.remote.removeTrack(t))}catch(e){}
   document.querySelectorAll('#callEl video,#callEl audio,#miniCall video,#miniCall audio').forEach(v=>{try{v.pause();v.srcObject=null}catch(e){}});
-  if(CALL.dc)try{CALL.dc.close()}catch(e){}
+  rcEnd(true);[CALL.dck,CALL.dcm].forEach(ch=>{try{ch&&ch.close()}catch(e){}});
   CALL=null;const el=$('#callEl');if(el)el.remove();const mc=$('#miniCall');if(mc)mc.remove();
   if($('.fx-panel'))closeLayer();
   if(S.tab==='calls'){S.calls=null;renderSide()}
@@ -2421,10 +2426,60 @@ async function toggleScreen(){
   }catch(e){if(e.name!=='NotAllowedError')toast('Демонстрация экрана недоступна')}
 }
 function stopScreen(){
-  if(!CALL||!CALL.screen)return;
+  if(!CALL||!CALL.screen)return;if(CALL.rcHost)rcEnd();
   CALL.screenStream.getTracks().forEach(t=>t.stop());CALL.screen=false;CALL.screenStream=CALL.screenTrack=null;
   tuneSenders();sendState();pushVideo();
 }
+/* ================= remote control (like AnyDesk) =================
+   The viewer asks → the person showing the screen gets a system dialog in Manasenger for Windows → mouse and keys
+   go over the call's own data channels straight to that computer (no server in between, minimal delay).
+   Either side can stop at any moment; it also stops when the screen sharing or the call ends. */
+function rcTx(d,fast){const ch=fast?CALL&&CALL.dcm:CALL&&CALL.dck;if(ch&&ch.readyState==='open'){try{ch.send(JSON.stringify(d));return true}catch(e){}}return false}
+function rcAsk(){if(!CALL||CALL.rcWait)return;
+  if(!rcTx({k:'ask'})){toast('Управление недоступно: у собеседника старая версия Manasenger');return}
+  CALL.rcWait=true;toast('Ждём, пока '+nm(CALL.peer)+' разрешит управление…',4000);renderCall();
+  clearTimeout(CALL.rcWaitT);CALL.rcWaitT=setTimeout(()=>{if(CALL&&CALL.rcWait){CALL.rcWait=false;renderCall()}},60e3)}
+async function rcMsg(d){
+  if(!CALL||!d||typeof d!=='object')return;
+  switch(d.k){
+    case 'ask':{ /* I show my screen and the other person wants to control it */
+      const D=window.mnDesktop;
+      if(!D||!D.rcAsk){rcTx({k:'no',why:'Управление можно дать только из приложения Manasenger для Windows'});return}
+      if(!CALL.screen){rcTx({k:'no',why:'Сначала собеседник должен показать экран'});return}
+      try{const r=await D.rcAsk(nm(CALL.peer));if(!CALL)return;
+        if(r&&r.ok){CALL.rcHost=true;D.onRcEnd&&D.onRcEnd(()=>{if(CALL&&CALL.rcHost){CALL.rcHost=false;rcTx({k:'stop'});renderCall();toast('Управление остановлено')}});rcTx({k:'ok'});renderCall()}
+        else rcTx({k:'no',why:r&&r.why||'Отклонено'})}catch(e){rcTx({k:'no',why:'Не получилось включить управление'})}
+      return}
+    case 'ok':CALL.rcWait=false;CALL.rcCtl=true;rcBind(true);toast('Вы управляете компьютером. Кнопка «Отключить» — вверху',3500);renderCall();return;
+    case 'no':CALL.rcWait=false;renderCall();toast(d.why||'Отклонено');return;
+    case 'stop':if(CALL.rcCtl){rcBind(false);CALL.rcCtl=false;toast('Управление завершено')}if(CALL.rcHost){CALL.rcHost=false;try{window.mnDesktop.rcStop()}catch(e){}}renderCall();return;
+    case 'm':case 'd':case 'u':case 'w':case 'kd':case 'ku':if(CALL.rcHost&&CALL.screen)try{window.mnDesktop.rcInput(d)}catch(e){}return;
+  }
+}
+function rcEnd(quiet){if(!CALL)return;const was=CALL.rcCtl||CALL.rcHost;
+  if(CALL.rcCtl){rcBind(false);CALL.rcCtl=false}
+  if(CALL.rcHost){CALL.rcHost=false;try{window.mnDesktop.rcStop()}catch(e){}}
+  if(was){rcTx({k:'stop'});if(!quiet){toast('Управление отключено');renderCall()}}}
+/* the viewer side: where on the shown screen the pointer is (the picture is letterboxed inside the video element) */
+function rcPos(e){const v=$('#rv');if(!v||!v.videoWidth)return null;const r=v.getBoundingClientRect(),k=Math.min(r.width/v.videoWidth,r.height/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;
+  const x=(e.clientX-r.left-(r.width-w)/2)/w,y=(e.clientY-r.top-(r.height-h)/2)/h;if(x<0||y<0||x>1||y>1)return null;return {x:+x.toFixed(4),y:+y.toFixed(4)}}
+const RCB={};
+function rcBind(on){const v=$('#rv');
+  if(RCB.v){const o=RCB.v;o.removeEventListener('pointermove',RCB.mv);o.removeEventListener('pointerdown',RCB.dn);o.removeEventListener('pointerup',RCB.up);o.removeEventListener('wheel',RCB.wh);o.removeEventListener('contextmenu',RCB.cm);
+    document.removeEventListener('keydown',RCB.kd,true);document.removeEventListener('keyup',RCB.ku,true);cancelAnimationFrame(RCB.raf);o.classList.remove('rc-on');RCB.v=null}
+  if(!on||!v)return;
+  let pend=null;const flush=()=>{RCB.raf=0;if(pend){rcTx(Object.assign({k:'m'},pend),true);pend=null}};
+  RCB.mv=e=>{const p=rcPos(e);if(!p)return;pend=p;if(!RCB.raf)RCB.raf=requestAnimationFrame(flush)};
+  RCB.dn=e=>{const p=rcPos(e);if(!p)return;e.preventDefault();try{v.setPointerCapture(e.pointerId)}catch(x){}rcTx(Object.assign({k:'d',b:e.button},p))};
+  RCB.up=e=>{const p=rcPos(e)||{};rcTx(Object.assign({k:'u',b:e.button},p))};
+  RCB.wh=e=>{e.preventDefault();const f=e.deltaMode===1?40:e.deltaMode===2?400:1;rcTx({k:'w',dx:Math.round(e.deltaX*f),dy:Math.round(e.deltaY*f)})};
+  RCB.cm=e=>e.preventDefault();
+  /* keys go to the other computer while you control it, except when you type in Manasenger itself */
+  const mine=e=>e.target&&(e.target.closest&&e.target.closest('input,textarea,[contenteditable]'));
+  RCB.kd=e=>{if(mine(e)||!CALL||!CALL.rcCtl)return;e.preventDefault();e.stopPropagation();rcTx({k:'kd',code:e.code})};
+  RCB.ku=e=>{if(mine(e)||!CALL||!CALL.rcCtl)return;e.preventDefault();e.stopPropagation();rcTx({k:'ku',code:e.code})};
+  v.addEventListener('pointermove',RCB.mv);v.addEventListener('pointerdown',RCB.dn);v.addEventListener('pointerup',RCB.up);v.addEventListener('wheel',RCB.wh,{passive:false});v.addEventListener('contextmenu',RCB.cm);
+  document.addEventListener('keydown',RCB.kd,true);document.addEventListener('keyup',RCB.ku,true);v.classList.add('rc-on');RCB.v=v}
 function attachRemote(){
   const v=$('#rv'),a=$('#ra');
   if(a&&a.srcObject!==CALL.remote){a.srcObject=CALL.remote;a.play().catch(()=>{});setTimeout(applySpeaker,200)}
@@ -2452,6 +2507,7 @@ function renderCall(){
      btn('c-pad','pad','','','Саундпад — смешные звуки')+
      (touch&&CALL.cam?btn('c-flip','flip','','','Сменить камеру'):'')+
      (canShare()?btn('c-screen','screen',CALL.screen?'on':'','',CALL.screen?'Остановить демонстрацию':'Демонстрация экрана'):'')+
+     (st==='active'&&CALL.rs.screen&&CALL.rs.rcOk&&!touch?btn('c-rc','mouse',CALL.rcCtl?'on':CALL.rcWait?'wait':'','',CALL.rcCtl?'Отдать управление обратно':'Запросить управление компьютером'):'')+
      (st==='active'?btn('c-pop','pip','','','Окно поверх других приложений'):'')+
      btn('c-min','min','','','Свернуть')+
      btn('c-end','end','end','','Завершить');
@@ -2470,6 +2526,8 @@ function renderCall(){
     ${CALL.reconnecting&&st==='active'?`<div class="tag-screen glass pill recon">Восстанавливаем связь…</div>`:''}
     ${CALL.rs.screen&&st==='active'&&!CALL.reconnecting?`<div class="tag-screen glass pill">${ic('screen')} ${esc(nm(p))} показывает экран</div>`:''}
     ${CALL.screen?`<div class="tag-screen glass pill" style="top:auto;bottom:calc(120px + var(--safe-b))">${ic('screen')} Вы показываете экран</div>`:''}
+    ${CALL.rcHost?`<div class="tag-rc pill"><span>🖱 ${esc(nm(p))} управляет вашим компьютером</span><button class="gbtn" data-act="c-rcstop">Стоп</button></div>`:''}
+    ${CALL.rcCtl?`<div class="tag-rc ctl pill"><span>🖱 Вы управляете компьютером ${esc(nm(p))}</span><button class="gbtn" data-act="c-rcstop">Отключить</button></div>`:''}
     ${!remoteVid?`<div class="center ${st!=='active'?'ring':''}">${avatar(p,'xl',false)}<h2>${esc(nm(p))}</h2><div class="st">${label||(st==='active'?'<span class="ctime">00:00</span>':'')}</div></div>`:''}
     <div class="bar glass pill">${controls}</div>`;
   if(st==='active')startTimer();
@@ -3587,6 +3645,8 @@ document.addEventListener('click',async e=>{
     case 'mic-test':micTest(!MICT.st);break;
     case 'mic-reset':Object.assign(MIC,MIC_DEF);micSave();micReopen();SPK.vol=1;store.set('spkVol',1);applySpeaker();spkLevels();soundSheet();break;
     case 'c-screen':toggleScreen();break;
+    case 'c-rc':if(CALL&&CALL.rcCtl)rcEnd();else rcAsk();break;
+    case 'c-rcstop':rcEnd();break;
     case 'c-min':CALL.min=true;renderCall();break;
     case 'c-pop':callPop(false);break;
     case 'c-max':CALL.min=false;renderCall();break;
