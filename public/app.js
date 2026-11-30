@@ -81,6 +81,24 @@ document.documentElement.classList.toggle('lite',isLite());
 const WIN=isLite()?50:IOS?60:matchMedia('(pointer:coarse)').matches?80:120; /* messages kept on screen at once; older ones appear on demand */
 
 /* ---------- helpers ---------- */
+/* ---------- Manasenger Pro ---------- */
+function trHTML(m){const t=m.tr;return `<div class="trx">${t.sum?`<b>Кратко:</b> ${esc(t.sum)}<hr>`:''}${esc(t.text)}</div>`}
+async function proSheet(why){
+  sheet(`<h2>✦ Manasenger Pro</h2><div id="prob"><div class="empty">Загружаем…</div></div>`);
+  try{S.pro=await api('/api/pro')}catch(e){$('#prob').innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
+  const P=S.pro,b=$('#prob');if(!b)return;
+  b.innerHTML=`${why?`<p class="hint pro-why">${esc(why)}</p>`:''}
+    <div class="pro-hero ${P.on?'on':''}"><span class="pro-gem">✦</span><b>${P.on?'Pro активен':'Больше возможностей'}</b><small>${P.on?(P.admin?'У администратора Pro всегда':'до '+new Date(P.until).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})):esc(P.price)}</small></div>
+    <div class="pro-list">${P.features.map(([e,t,d])=>`<div class="pro-f"><span class="pe">${e}</span><span class="mid"><b>${esc(t)}</b><small>${esc(d)}</small></span></div>`).join('')}</div>
+    ${P.on?`<div class="set-row"><span class="mid"><b>👻 Невидимка</b><small>Скрыть «в сети», время захода и прочтения</small></span><button class="sw ${P.ghost?'on':''}" data-act="proghost" aria-label="Невидимка"><i></i></button></div>`:''}
+    ${P.pay?`<div class="btns"><button class="gbtn primary pro-buy" data-act="propay">${P.on?'Продлить':'Оформить'} · ${esc(P.price)}</button></div>`:''}
+    <div class="map-find pro-code"><input class="input" id="procode" placeholder="Промокод PRO-…" autocomplete="off" autocapitalize="characters"><button class="gbtn" data-act="proredeem">Активировать</button></div>
+    ${!P.pay&&!P.on?'<p class="hint">Оплата скоро появится. Сейчас Pro можно получить по промокоду.</p>':''}`}
+async function catchupSheet(){
+  if(!S.me.pro){proSheet('Пересказ непрочитанного — в Manasenger Pro');return}
+  const c=S.chats[S.cur];if(!c)return;
+  sheet(`<h2>⏪ Что я пропустил(а)</h2><div id="cub" class="ai-m a"><span class="spin"></span> ИИ читает переписку…</div>`);
+  try{const r=await api('/api/catchup',{chat:c.id});const b=$('#cub');if(b)b.innerHTML=aiMd(r.t)}catch(e){const b=$('#cub');if(b)b.textContent=e.message}}
 /* errors anywhere in the app: logged on the server (a few per hour), the app keeps working */
 let errN=0;
 function reportErr(e,at){try{console.error(e);if(++errN>15)return;const msg=String(e&&(e.stack||e.message)||e).slice(0,600);
@@ -603,7 +621,7 @@ function msgHTML(c,m,prev,next){
     const md=m.media,src=md.local||md.url,re3=m.react&&Object.keys(m.react).length?`<div class="reacts">${Object.entries(m.react).map(([e,l])=>`<button class="${l.includes(S.me.id)?'mine':''}" data-act="react" data-id="${m.id}" data-e="${esc(e)}">${reKey(e)}${l.length>1?' '+l.length:''}</button>`).join('')}</div>`:'';
     return `<div class="m ${me?'me':''} tail" data-id="${m.id}">${grp&&!me?avatar(u,'xs',false):''}<div class="bub stkb rndb" data-act="msg" data-id="${m.id}">${grp&&!me&&head?`<div class="au" style="color:${esc(u.color)}">${esc(nm(u))}</div>`:''}${fwd}
       <div class="rnd ${m.pending?'up':''} ${md.mirror?'mir':''}" data-act="rnd" data-id="${m.id}">${md.poster||md.posterLocal?`<img decoding="async" class="rnd-p" src="${esc(md.posterLocal||md.poster)}" alt="" decoding="async">`:''}<video src="${esc(src)}" playsinline webkit-playsinline muted loop preload="metadata" disablepictureinpicture></video><svg class="rring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48"/></svg>
-      <span class="rnd-t">${m.pending?`<i class="spin"></i>${md.progress||0}%`:clock(md.dur)}</span><span class="rnd-snd">${ic('vol')}</span></div>${meta}${re3}</div></div>`;
+      <span class="rnd-t">${m.pending?`<i class="spin"></i>${md.progress||0}%`:clock(md.dur)}</span><span class="rnd-snd">${ic('vol')}</span></div>${m.tr?trHTML(m):''}${meta}${re3}</div></div>`;
   }
   else if(m.call){
     const miss=m.call.missed,out=m.from===S.me.id;
@@ -617,6 +635,7 @@ function msgHTML(c,m,prev,next){
       (m.media&&m.media.k==='voice'?voiceHTML(m):'')+
       (m.media&&m.media.k==='video'?`<button class="vidm ${m.pending?'up':''}" data-act="playvid" data-id="${m.id}" style="${m.media.w&&m.media.h?`aspect-ratio:${m.media.w}/${m.media.h}`:''}">${m.media.poster||m.media.posterLocal?`<img decoding="async" src="${esc(m.media.posterLocal||m.media.poster)}" alt="" loading="lazy" decoding="async">`:'<video src="'+esc(m.media.local||m.media.url)+'#t=0.5" preload="metadata" muted playsinline></video>'}
         <span class="vid-play">${m.pending?`<i class="spin"></i>`:'▶'}</span><span class="vid-t">${m.pending?(m.media.progress||0)+'%':clock(m.media.dur)}</span></button>`:'')+
+      (m.tr?trHTML(m):'')+
       (m.text?`<span class="tx${m.from==='uai'?' ai-md':''}">${m.from==='uai'?aiMd(m.text):linkify(m.text)}</span>`:'')+meta;
   }
   const re=m.react&&Object.keys(m.react).length?`<div class="reacts">${Object.entries(m.react).map(([e,l])=>`<button class="${l.includes(S.me.id)?'mine':''}" data-act="react" data-id="${m.id}" data-e="${esc(e)}">${reKey(e)}${l.length>1?' '+l.length:''}</button>`).join('')}</div>`:'';
@@ -1072,8 +1091,9 @@ function shrink(file,max=1600,q=.82){
       /* WebP is about a third smaller than JPEG at the same look; browsers that can't make it give back PNG, then JPEG is used */
       const fmt=SHRINK_WEBP!==false&&(SHRINK_WEBP=SHRINK_WEBP??cv.toDataURL('image/webp',.5).startsWith('data:image/webp'))?'image/webp':'image/jpeg';
       let d=cv.toDataURL(fmt,q);
-      while(d.length>1.25e6&&q>.4){q-=.12;d=cv.toDataURL(fmt,q)}
-      d.length>1.6e6?bad(new Error('Картинка слишком большая')):ok(d);
+      const cap=max>1600?4.6e6:1.25e6; /* Pro: high quality, up to ~3.5 MB */
+      while(d.length>cap&&q>.4){q-=.12;d=cv.toDataURL(fmt,q)}
+      d.length>(max>1600?4.7e6:1.6e6)?bad(new Error('Картинка слишком большая')):ok(d);
     };
     img.onerror=()=>bad(new Error('Не удалось открыть картинку'));img.src=url;
   });
@@ -1113,7 +1133,7 @@ async function sendMedia(blob,media,text){
 }
 /* a video from the gallery: its length, size and a still picture for the bubble */
 async function sendVideoFile(f){
-  if(f.size>45e6){toast('Видео слишком большое — до 45 МБ. Обрежь его в галерее.');return}
+  if(f.size>(S.me.pro?100e6:45e6)){toast(S.me.pro?'Видео слишком большое — до 100 МБ':'Видео слишком большое — до 45 МБ (с Pro — до 100 МБ). Обрежь его в галерее.');return}
   const url=URL.createObjectURL(f),v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
   try{
     await new Promise((ok,bad)=>{v.onloadeddata=ok;v.onerror=()=>bad(new Error('Не удалось открыть видео'));setTimeout(ok,4000)});
@@ -1245,6 +1265,7 @@ function msgMenu(id,x,y){
     m.sticker&&m.pack?['pack','smile','Набор стикеров']:null,
     m.sticker?['savestk','save','В мой набор']:null,
     me&&c&&(c.type==='group'||c.type==='channel')?['readers','eye','Кто прочитал']:null,
+    m.media&&!m.once&&!m.tr&&/^(voice|round|video)$/.test(m.media.k)?['tr','edit','В текст'+(S.me.pro?'':' · Pro')]:null,
     m.text?['copy','copy','Копировать']:null,me&&m.text&&!m.call?['edit','edit','Изменить']:null,me&&!m.call?['del','trash','Удалить','bad']:null].filter(Boolean);
   if(m.call)return;
   openMenu(`<div class="emo">${quickRe().map(e=>`<button data-act="react" data-id="${m.id}" data-e="${esc(e)}">${e}</button>`).join('')}<button class="emo-more" data-act="remore" data-id="${m.id}" aria-label="Все реакции">${ic('plus')}</button></div>`+
@@ -1419,6 +1440,7 @@ function settingsSheet(){
     <label class="field"><span>О себе</span><input class="input" id="pbio" maxlength="140" value="${esc(me.bio||'')}" placeholder="Пара слов о себе"></label>
     <div class="set-row"><span class="mid"><b>Логин</b><small>@${esc(me.username)} — по нему тебя находят</small></span><button class="gbtn" data-act="copyname">${ic('copy')}</button></div>
     ${me.admin?`<div class="set-row"><span class="mid"><b>👑 Админ-панель</b><small>Пользователи, статистика, объявления, регистрация</small></span><button class="gbtn primary" data-act="admin">Открыть</button></div>`:''}
+    <div class="set-row pro-row"><span class="mid"><b>✦ Manasenger Pro</b><small>${me.pro?'Подписка активна'+(me.proUntil?' до '+new Date(me.proUntil).toLocaleDateString('ru-RU'):''):'Claude, голосовые в текст, невидимка и многое другое'}</small></span><button class="gbtn primary" data-act="pro">${me.pro?'Открыть':'Подробнее'}</button></div>
     <div class="section-t set-sec">Оформление</div>
     <div class="set-row"><span class="mid"><b>Тема</b></span><div class="seg" style="width:220px">${[['auto','Авто'],['light','Светлая'],['dark','Тёмная']].map(([k,n])=>`<button class="${th===k?'on':''}" data-act="theme" data-v="${k}">${n}</button>`).join('')}</div></div>
     <div class="set-row" style="display:block"><b>Обои</b><div class="walls" style="margin-top:8px">${[['slate','Сланец'],['steel','Сталь'],['mist','Туман'],['ocean','Море']].map(([k,n])=>`<button class="${w===k&&!S.appWall?'on':''}" data-act="wall" data-w="${k}" aria-label="${n}" title="${n}"></button>`).join('')}<button class="wall-pick ${S.appWall?'on':''}" data-act="appwall" title="Своё фото" aria-label="Обои из галереи" ${S.appWall?`style="background-image:url('${S.appWall}')"`:''}>${S.appWall?'':ic('image')}</button></div>${S.appWall?'<div class="btns" style="margin-top:8px"><button class="gbtn" data-act="appwalldel">Убрать своё фото</button></div>':''}</div>
@@ -1530,6 +1552,7 @@ function onWS(m){
     }
     case 'ack':onAck(m);return;
     case 'pong':return;
+    case 'pro':S.pro=m.pro;S.me.pro=m.pro.on||undefined;S.me.proUntil=m.pro.until;if(m.pro.on)toast('✦ Manasenger Pro активен');return;
     case 'upd':{const l=S.msgs[m.chat];if(l){const i=l.findIndex(x=>x.id===m.msg.id);if(i>=0)l[i]=m.msg}const c=S.chats[m.chat];if(c&&c.last&&c.last.id===m.msg.id)c.last=m.msg;if(S.cur===m.chat)frameMsgs();frameSide();return}
     case 'read':{const c=S.chats[m.chat];if(!c)return;c.read=c.read||{};c.read[m.user]=m.ts;if(S.cur===m.chat)frameMsgs();return}
     case 'typing':{
@@ -3475,6 +3498,14 @@ document.addEventListener('click',async e=>{
     case 'grsave':try{const n=$('#grname').value.trim();if(n&&n!==S.chats[S.cur].name){const r=await api('/api/chats/rename',{chat:S.cur,name:n});Object.assign(S.chats[S.cur],r.chat);renderMain();renderSide()}closeLayer()}catch(err){toast(err.message)}break;
     case 'readers':readersSheet(el.dataset.chat||S.cur,id);break;
     case 'mm-readers':readersSheet(S.cur,id);break;
+    case 'mm-tr':{closeLayer();if(!S.me.pro){proSheet('Расшифровка голосовых — в Manasenger Pro');break}
+      const m=(S.msgs[S.cur]||[]).find(x=>x.id===id);if(m){m.trBusy=1;frameMsgs()}
+      try{const r=await api('/api/transcribe',{chat:S.cur,id});if(m){m.tr=r.tr;delete m.trBusy;frameMsgs()}}catch(err){if(m){delete m.trBusy;frameMsgs()}toast(err.message)}break}
+    case 'catchup':closeLayer();catchupSheet();break;
+    case 'pro':proSheet();break;
+    case 'proredeem':{const v=(($('#procode')||{}).value||'').trim();if(!v)break;try{S.pro=await api('/api/pro/redeem',{code:v});S.me.pro=S.pro.on||undefined;toast('🎉 Manasenger Pro включён');proSheet()}catch(err){toast(err.message)}break}
+    case 'propay':if(S.pro&&S.pro.pay)window.open(S.pro.pay,'_blank','noopener');break;
+    case 'proghost':{try{S.pro=await api('/api/pro/ghost',{on:!S.pro.ghost});S.me.ghost=S.pro.ghost;toast(S.pro.ghost?'👻 Невидимка включена':'Невидимка выключена');proSheet()}catch(err){toast(err.message)}break}
     case 'mm-star':wsSend({t:'star',chat:S.cur,id});closeLayer();break;
     case 'mm-fwd':forwardSheet(id);break;
     case 'mm-saved':{const to=selfId();closeLayer();if(to&&wsSend({t:'fwd',chat:S.cur,id,to}))toast('Сохранено в Избранное ⭐');break}
@@ -3497,7 +3528,7 @@ document.addEventListener('click',async e=>{
     case 'mm-del':{if(!el.dataset.sure){el.dataset.sure=1;el.lastChild.textContent='Точно удалить?';return}wsSend({t:'del',chat:S.cur,id});closeLayer();break}
     case 'ctxx':S.reply=S.edit=null;if($('#txt'))$('#txt').value=S.draft[S.cur]||'';renderCtx();break;
     case 'chatmenu':{const c=S.chats[S.cur];const r=el.getBoundingClientRect();
-      openMenu(`<button class="it" data-act="info">${ic('users')}${c.type==='dm'?'Профиль':'Участники'}</button><button class="it" data-act="chatwall">${ic('image')}Обои чата</button>${c.type!=='self'?`<button class="it" data-act="mute">${ic('bell')}${c.muted?'Включить уведомления':'Без звука'}</button>`:''}${(c.type==='group'||c.type==='channel')&&!c.petOn?`<button class="it" data-act="petadd">🥚 Добавить Серийчика</button>`:''}${c.pet&&(c.type==='dm'||c.petOn)?`<button class="it" data-act="pet">🐣 ${esc(c.pet.name||'Серийчик')}</button>`:''}${c.type==='group'?`<button class="it bad" data-act="leave">${ic('x')}Выйти из группы</button>`:''}`,r.left+r.width/2-100,r.bottom);break}
+      openMenu(`<button class="it" data-act="info">${ic('users')}${c.type==='dm'?'Профиль':'Участники'}</button><button class="it" data-act="chatwall">${ic('image')}Обои чата</button>${c.type!=='self'?`<button class="it" data-act="catchup">⏪ Что я пропустил(а)${S.me.pro?'':' · Pro'}</button>`:''}${c.type!=='self'?`<button class="it" data-act="mute">${ic('bell')}${c.muted?'Включить уведомления':'Без звука'}</button>`:''}${(c.type==='group'||c.type==='channel')&&!c.petOn?`<button class="it" data-act="petadd">🥚 Добавить Серийчика</button>`:''}${c.pet&&(c.type==='dm'||c.petOn)?`<button class="it" data-act="pet">🐣 ${esc(c.pet.name||'Серийчик')}</button>`:''}${c.type==='group'?`<button class="it bad" data-act="leave">${ic('x')}Выйти из группы</button>`:''}`,r.left+r.width/2-100,r.bottom);break}
     case 'leave':{if(!el.dataset.sure){el.dataset.sure=1;el.lastChild.textContent='Точно выйти?';return}try{await api('/api/chats/leave',{chat:S.cur});const id2=S.cur;closeLayer();delete S.chats[id2];closeChat()}catch(err){toast(err.message)}break}
     case 'call':startCall(S.cur,el.dataset.k);break;
     case 'gcall':gcStart(S.cur,el.dataset.k);break;
@@ -3620,12 +3651,12 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('change',async e=>{
   if(e.target.id==='aifile'){aiFile(e.target.files[0]);e.target.value='';return}
-  if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';if(/^video\//.test(f.type)){sendVideoFile(f);return}try{const d=await shrink(f);sendMsg(d)}catch(err){toast(err.message)}}
+  if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';if(/^video\//.test(f.type)){sendVideoFile(f);return}try{const d=await (S.me.pro?shrink(f,2560,.9):shrink(f));sendMsg(d)}catch(err){toast(err.message)}}
 });
 /* paste a picture straight into the message box */
 document.addEventListener('paste',async e=>{
   if(e.target.id!=='txt')return;const f=[...(e.clipboardData||{}).files||[]].find(x=>x.type.startsWith('image/'));
-  if(f){e.preventDefault();try{sendMsg(await shrink(f))}catch(err){toast(err.message)}}
+  if(f){e.preventDefault();try{sendMsg(await (S.me.pro?shrink(f,2560,.9):shrink(f)))}catch(err){toast(err.message)}}
 });
 /* right click on desktop, long press on phones: message menu */
 document.addEventListener('contextmenu',e=>{const sk=e.target.closest('[data-stk]');if(sk){e.preventDefault();stickerMenu(sk.dataset.stk,e.clientX,e.clientY);return}const b=e.target.closest('[data-act="msg"]');if(b&&!e.target.closest('a')){e.preventDefault();msgMenu(b.dataset.id,e.clientX,e.clientY)}});

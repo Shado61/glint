@@ -79,14 +79,16 @@ const E=(code,msg)=>Object.assign(new Error(msg),{code});
 const COLORS=['#5b8cff','#a35bff','#ff5b9c','#ff8f3d','#26c6a6','#3dbbff','#f2c94c','#ff6b6b'];
 function hashPass(p,salt=crypto.randomBytes(16).toString('hex')){return {salt,hash:crypto.scryptSync(p,salt,64).toString('hex')}}
 function checkPass(p,rec){const h=crypto.scryptSync(p,rec.salt,64);return crypto.timingSafeEqual(h,Buffer.from(rec.hash,'hex'))}
-const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:ONLINE.has(u.id),lastSeen:u.lastSeen||0,bubble:u.bubble||null});
+const ghost=u=>!!(u&&u.ghost&&isPro(u)); /* Pro «невидимка»: others don't see online, last seen and read marks */
+const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,bot:u.bot||undefined});
 /* message styles: a colour and a frame for your messages, seen by everyone */
 const BUBBLE_STYLES=['','ocean','sunset','grape','mint','candy','lava','neon','galaxy','gold','night','cloud','comic'];
 const BUBBLE_FRAMES=['','hearts','stars','flowers','crown','cat','fire','snow','music','butterfly','lace','rainbow'];
+function readFor(c,uid){const r=c.read||{},o={};for(const k in r)if(k===uid||!ghost(DB.users[k]))o[k]=r[k];return o}
 function chatFor(c,uid){
   const ms=DB.msgs[c.id]||[],last=ms[ms.length-1]||null;
   const unread=ms.reduce((n,m)=>n+(m.from!==uid&&!m.del&&m.ts>((c.read||{})[uid]||0)?1:0),0);
-  const o={id:c.id,type:c.type,name:c.name||'',members:c.members,admin:c.admin||'',created:c.created,last:last&&msgOut(last),unread,read:c.read||{},color:c.color||'',titles:c.titles||{},muted:(c.muted||[]).includes(uid)};
+  const o={id:c.id,type:c.type,name:c.name||'',members:c.members,admin:c.admin||'',created:c.created,last:last&&msgOut(last),unread,read:readFor(c,uid),color:c.color||'',titles:c.titles||{},muted:(c.muted||[]).includes(uid)};
   if(c.avatar)o.avatar=c.avatar;
   if(c.server)o.server=c.server;
   const st=streakOut(c);if(st)o.streak=st;
@@ -150,10 +152,11 @@ function renewSession(req,res){
 /* ---------- validation ---------- */
 const USERNAME=/^[a-z0-9_]{3,20}$/;
 function cleanName(v){return String(v||'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,40)}
-function cleanImg(v){
+const PRO_IMG=3.5e6; /* Pro: photos in high quality */
+function cleanImg(v,big){
   if(!v)return '';
   const s=String(v);
-  if(s.length>MAX_IMG*1.37)throw E(413,'Картинка слишком большая (до 1 МБ)');
+  if(s.length>(big?PRO_IMG:MAX_IMG)*1.37)throw E(413,big?'Картинка слишком большая (до 3,5 МБ)':'Картинка слишком большая (до 1 МБ)');
   if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s))throw E(400,'Это не картинка');
   return s;
 }
@@ -231,7 +234,7 @@ async function mediaDelete(id){
   try{if(pool)await pool.query('DELETE FROM glint_media WHERE k=$1',[id]);else fs.unlinkSync(path.join(MEDIA_DIR,id))}catch(e){}
 }
 const MEDIA_MAX={voice:10e6,round:25e6,video:45e6},MEDIA_TYPES=/^(video\/(mp4|webm|quicktime|x-matroska|3gpp)|audio\/(webm|ogg|mp4|mpeg|aac|x-m4a|wav))(;.*)?$/;
-const USER_QUOTA=800e6;
+const USER_QUOTA=800e6,PRO_VIDEO=+(process.env.PRO_VIDEO_MB||100)*1e6;
 async function mediaSave(id,buf){
   if(pool)await pool.query('INSERT INTO glint_media(k,b) VALUES($1,$2) ON CONFLICT(k) DO UPDATE SET b=EXCLUDED.b',[id,buf]);
   else{fs.mkdirSync(MEDIA_DIR,{recursive:true});fs.writeFileSync(path.join(MEDIA_DIR,id),buf)}
@@ -247,9 +250,10 @@ async function upload(req,res,u,url){
   const kind=String(url.searchParams.get('kind')||'');if(!MEDIA_MAX[kind])return send(res,400,{error:'Неизвестный тип'});
   const type=String(req.headers['content-type']||'');if(!MEDIA_TYPES.test(type))return send(res,400,{error:'Этот формат не поддерживается'});
   if(!limit('up:'+u.id,40,3600e3))return send(res,429,{error:'Слишком много файлов за час'});
-  if(+req.headers['content-length']>MEDIA_MAX[kind])return send(res,413,{error:`Файл слишком большой (до ${Math.round(MEDIA_MAX[kind]/1e6)} МБ)`});
+  const max=kind==='video'&&isPro(u)?PRO_VIDEO:MEDIA_MAX[kind];
+  if(+req.headers['content-length']>max)return send(res,413,{error:`Файл слишком большой (до ${Math.round(max/1e6)} МБ)`});
   if((u.mediaBytes||0)>USER_QUOTA)return send(res,413,{error:'Место для твоих видео закончилось'});
-  let buf;try{buf=await rawBody(req,MEDIA_MAX[kind])}catch(e){return send(res,e.code||400,{error:e.message})}
+  let buf;try{buf=await rawBody(req,max)}catch(e){return send(res,e.code||400,{error:e.message})}
   if(buf.length<200)return send(res,400,{error:'Пустой файл'});
   const id=crypto.randomBytes(12).toString('hex');
   await mediaSave(id,buf);
@@ -444,7 +448,7 @@ API['GET /api/me']=(req,res,b,u)=>{
   const servers=Object.values(DB.servers).filter(g=>g.members.includes(u.id));
   servers.forEach(g=>g.members.forEach(m=>ids.add(m)));
   Object.keys(u.contacts||{}).forEach(i=>ids.add(i));ids.add(AI_ID);
-  return {me:Object.assign(pubUser(u),{admin:isAdmin(u)||undefined,blocked:u.blocked||[]}),chats,servers:servers.map(g=>serverOut(g,u.id)),packs:userPacks(u),contacts:u.contacts||{},stars:u.stars||[],tz:TZ,ann:OPT().ann||null,
+  return {me:Object.assign(pubUser(u),{online:true,admin:isAdmin(u)||undefined,blocked:u.blocked||[],ghost:!!u.ghost,proUntil:u.pro&&u.pro.until||0}),chats,servers:servers.map(g=>serverOut(g,u.id)),packs:userPacks(u),contacts:u.contacts||{},stars:u.stars||[],tz:TZ,ann:OPT().ann||null,
     users:[...ids].map(i=>pubUser(DB.users[i])).filter(Boolean)};
 };
 API['POST /api/profile']=(req,res,b,u)=>{
@@ -1145,6 +1149,7 @@ async function aiStream(req,res,u){
   if(!u)return send(res,401,{error:'Войди в аккаунт'});
   if(!sameOrigin(req))return send(res,403,{error:'запрос с чужого сайта'});
   if(!limit('ai:'+u.id,30,60e3))return send(res,429,{error:'Слишком много вопросов, подождите минуту'});
+  if(!aiDay(u))return send(res,429,{error:AI_DAY_MSG});
   let b;try{b=await body(req);aiMsgsOf(b)}catch(e){return send(res,e.code||400,{error:e.message})}
   const ctl=new AbortController();res.on('close',()=>{if(!res.writableEnded)ctl.abort()});
   res.writeHead(200,Object.assign({'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Accel-Buffering':'no'},SEC));
@@ -1156,10 +1161,14 @@ async function aiStream(req,res,u){
 /* ---------- @ии in any chat: the assistant reads the last messages and answers in the chat itself ---------- */
 const AI_CALL=/(^|[\s,.!?(])@(ии|ai|ИИ|Ии)(?=$|[\s,.!?:;)])/;
 const AI_BUSY=new Set();
+/* questions per day: free 40, Pro 500 */
+const AI_DAY_MSG='Бесплатные вопросы к ИИ на сегодня закончились. С Manasenger Pro — в 12 раз больше';
+const aiDay=u=>limit('aiday:'+u.id,isPro(u)?500:+(process.env.AI_FREE_DAY||40),864e5);
 function aiWanted(c,msg){if(!msg.text||c.type==='channel'||c.type==='self')return false;if(AI_CALL.test(msg.text))return true;
   if(msg.reply){const r=(DB.msgs[c.id]||[]).find(x=>x.id===msg.reply.id);return !!(r&&r.from===AI_ID)}return false}
 async function aiInChat(c,u,msg){
   if(AI_BUSY.has(c.id))return;if(!limit('aichat:'+c.id,12,60e3)||!limit('ai:'+u.id,30,60e3))return;
+  if(!aiDay(u)){addMsg(c,{id:'m'+rid(8),from:AI_ID,ts:now(),text:'⚠️ '+AI_DAY_MSG});return}
   AI_BUSY.add(c.id);const typ=()=>toChat(c,{t:'typing',chat:c.id,user:AI_ID});typ();const ti=setInterval(typ,3500);
   try{
     const list=(DB.msgs[c.id]||[]).filter(m=>!m.del&&!m.sys).slice(-30);
@@ -1177,6 +1186,64 @@ async function aiInChat(c,u,msg){
   }catch(e){if(!e.code)console.error('[ai chat]',e.message);else addMsg(c,{id:'m'+rid(8),from:AI_ID,ts:now(),text:'⚠️ '+e.message})}
   finally{clearInterval(ti);AI_BUSY.delete(c.id)}
 }
+/* ---------- Manasenger Pro ----------
+   Payment: PRO_PAY_URL — the payment page of your provider (Kaspi Pay, CloudPayments, Freedom Pay…); the login is added as ?user=…
+   After payment the provider calls POST /api/pro/paid with {user, days, sig}, sig = HMAC-SHA256(PRO_SECRET, user+':'+days) in hex.
+   Without a provider: promo codes made by the admin (POST /api/admin/procodes) or giving Pro by hand (POST /api/admin/pro). */
+const PRO_FEATURES=[['✦','Claude — самый умный ИИ','решает задачи по фото пошагово, 500 вопросов в день вместо 40'],
+  ['📝','Голосовые в текст','расшифровка голосовых, кружков и видео с кратким пересказом'],
+  ['⏪','Что я пропустила','ИИ пересказывает непрочитанное в чате за пару секунд'],
+  ['👻','Невидимка','никто не видит, что вы в сети, когда были и прочитали ли сообщение'],
+  ['🖼','Фото в высоком качестве','до 2560 пикселей, видео до '+Math.round(PRO_VIDEO/1e6)+' МБ'],
+  ['🐣','Эксклюзивный Серийчик','редкие окраски, материалы и наряды для 3D-питомца'],
+  ['💎','Значок Pro','рядом с именем в профиле и чатах']];
+function proGive(u,days,src){const base=Math.max(now(),u.pro&&u.pro.until||0);u.pro={until:base+days*864e5,since:(u.pro&&u.pro.since)||now(),src};mark('u:'+u.id);broadcastUser(u);sendTo(u.id,{t:'pro',pro:proOut(u)})}
+const proOut=u=>({on:isPro(u),until:u.pro&&u.pro.until||0,admin:isAdmin(u)||undefined,ghost:!!u.ghost,price:process.env.PRO_PRICE||'1 490 ₸ / месяц',pay:process.env.PRO_PAY_URL?process.env.PRO_PAY_URL+(process.env.PRO_PAY_URL.includes('?')?'&':'?')+'user='+encodeURIComponent(u.username):'',features:PRO_FEATURES});
+API['GET /api/pro']=(req,res,b,u)=>{need(u);return proOut(u)};
+API['POST /api/pro/redeem']=(req,res,b,u)=>{need(u);if(!limit('proc:'+u.id,10,3600e3))throw E(429,'Слишком много попыток');
+  const code=String(b&&b.code||'').trim().toUpperCase(),C=OPT().procodes||{},c=C[code];
+  if(!c||c.used)throw E(404,'Код не найден или уже использован');c.used=u.id;c.at=now();mark('o:main');proGive(u,c.days,'code');return proOut(u)};
+API['POST /api/pro/paid']=(req,res,b)=>{const sec=process.env.PRO_SECRET;if(!sec)throw E(404,'нет');
+  const user=String(b&&b.user||'').toLowerCase(),days=Math.min(400,Math.max(1,b&&b.days|0)),sig=String(b&&b.sig||'');
+  const want=crypto.createHmac('sha256',sec).update(user+':'+days).digest('hex');
+  if(sig.length!==want.length||!crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(want)))throw E(403,'Неверная подпись');
+  const u=Object.values(DB.users).find(x=>x.username===user);if(!u)throw E(404,'Нет пользователя');proGive(u,days,'pay');return {ok:true,until:u.pro.until}};
+API['POST /api/admin/pro']=(req,res,b,u)=>{needAdmin(u);const x=DB.users[String(b&&b.userId||'')];if(!x)throw E(404,'Нет пользователя');
+  const days=b.days|0;if(days<=0){delete x.pro;mark('u:'+x.id);broadcastUser(x);sendTo(x.id,{t:'pro',pro:proOut(x)});return {ok:true}}proGive(x,Math.min(3650,days),'admin');return {ok:true,until:x.pro.until}};
+API['POST /api/admin/procodes']=(req,res,b,u)=>{needAdmin(u);const n=Math.min(50,Math.max(1,b&&b.n|0||1)),days=Math.min(400,Math.max(1,b&&b.days|0||30));
+  const C=OPT().procodes=OPT().procodes||{},out=[];for(let i=0;i<n;i++){const k='PRO-'+crypto.randomBytes(4).toString('hex').toUpperCase();C[k]={days,made:now()};out.push(k)}mark('o:main');return {codes:out,days}};
+API['POST /api/pro/ghost']=(req,res,b,u)=>{need(u);if(!isPro(u)&&b.on)throw E(402,'Невидимка есть в Manasenger Pro');u.ghost=!!b.on;mark('u:'+u.id);broadcastUser(u);return proOut(u)};
+/* «Что я пропустила»: a short retelling of what is unread in a chat */
+API['POST /api/catchup']=async(req,res,b,u)=>{need(u);if(!isPro(u))throw E(402,'Пересказ непрочитанного есть в Manasenger Pro');
+  const c=DB.chats[String(b&&b.chat||'')];if(!member(c,u.id))throw E(404,'Чат не найден');if(!limit('ai:'+u.id,30,60e3)||!aiDay(u))throw E(429,AI_DAY_MSG);
+  const since=+b.since||((c.read||{})[u.id]||0);let list=(DB.msgs[c.id]||[]).filter(m=>!m.del&&!m.sys&&m.ts>since);if(list.length<3)list=(DB.msgs[c.id]||[]).filter(m=>!m.del&&!m.sys).slice(-40);list=list.slice(-250);
+  if(!list.length)return {t:'В этом чате пока нечего пересказывать.'};
+  const name=id=>id===AI_ID?'ИИ':(DB.users[id]&&DB.users[id].name)||'?';
+  const txt=list.map(m=>`${name(m.from)}: ${m.text||''}${m.img?' [фото]':m.media?' ['+(m.tr&&m.tr.text?'голосовое: '+m.tr.text.slice(0,300):m.media.k)+']':''}`.slice(0,600)).join('\n');
+  let t='';await aiAsk(u,{tz:process.env.AI_TZ||'Asia/Almaty',extra:'Сделай короткий пересказ переписки для человека, который её пропустил: 3–7 пунктов, главное и решения, кто что спросил у него лично (он — '+u.name+'). Без вступлений.',built:{msgs:[{r:'u',t:'Перескажи, что я пропустил(а):\n'+txt}],pic:null}},x=>{t+=x});
+  return {t:t.trim()||'Не получилось пересказать',n:list.length}};
+/* voice, circle or video → text (+ a short summary). Gemini understands audio; Groq Whisper is the second option */
+API['POST /api/transcribe']=async(req,res,b,u)=>{need(u);if(!isPro(u))throw E(402,'Расшифровка голосовых есть в Manasenger Pro');
+  const c=DB.chats[String(b&&b.chat||'')];if(!member(c,u.id))throw E(404,'Чат не найден');
+  const m=(DB.msgs[c.id]||[]).find(x=>x.id===String(b.id||''));if(!m||m.del||!m.media||m.once)throw E(404,'Сообщение не найдено');
+  if(m.tr&&m.tr.text)return {tr:m.tr};if(!limit('tr:'+u.id,40,3600e3))throw E(429,'Слишком часто');
+  const id=String(m.media.url||'').replace(/^\/media\//,''),md=DB.media[id];if(!md)throw E(404,'Файл не найден');
+  if(md.size>19e6)throw E(413,'Слишком длинная запись для расшифровки');
+  const buf=await mediaRange(id,0,md.size);if(!buf)throw E(404,'Файл не найден');
+  let tr=null;
+  if(process.env.GEMINI_API_KEY)for(const model of ['gemini-2.5-flash','gemini-2.0-flash']){try{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},
+      body:JSON.stringify({contents:[{role:'user',parts:[{inlineData:{mimeType:md.t,data:buf.toString('base64')}},{text:'Расшифруй речь дословно на языке оригинала, с пунктуацией. Ответ строго JSON: {"text":"расшифровка","sum":"пересказ в 1–2 предложениях, пустая строка если запись короче 20 секунд"}. Если речи нет — text пустой.'}]}],
+        generationConfig:{temperature:0,responseMimeType:'application/json',thinkingConfig:/2\.5/.test(model)?{thinkingBudget:0}:undefined}})});
+    if(!r.ok){console.log('transcribe',model,r.status);continue}
+    const j=await r.json(),t=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts||[]).map(x=>x.text||'').join('');
+    const o=JSON.parse(t);tr={text:String(o.text||'').slice(0,8000),sum:String(o.sum||'').slice(0,600)};break}catch(e){console.log('transcribe',e.message)}}
+  if(!tr&&process.env.GROQ_API_KEY){try{const fd=new FormData();fd.append('model','whisper-large-v3-turbo');fd.append('file',new Blob([buf],{type:md.t}),'a.'+(md.t.split('/')[1]||'webm'));
+    const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+process.env.GROQ_API_KEY},body:fd});
+    if(r.ok){const j=await r.json();tr={text:String(j.text||'').trim().slice(0,8000),sum:''}}else console.log('whisper',r.status)}catch(e){console.log('whisper',e.message)}}
+  if(!tr)throw E(503,'Расшифровка сейчас недоступна. Нужен GEMINI_API_KEY или GROQ_API_KEY на сервере');
+  if(!tr.text)tr.text='(речи не слышно)';
+  m.tr=tr;mark('m:'+c.id);toChat(c,{t:'upd',chat:c.id,msg:msgOut(m)});return {tr}};
 /* errors from people's phones and computers land in the server log, so they can be fixed */
 API['POST /api/clog']=(req,res,b,u)=>{if(!limit('clog:'+(u?u.id:'anon'),30,3600e3))return {ok:true};
   const t=v=>String(v||'').slice(0,600).replace(/[\r\n]+/g,' | ');console.log('[client]',u?u.username:'-',t(b&&b.v),t(b&&b.msg),t(b&&b.at));return {ok:true}};
@@ -1200,7 +1267,7 @@ function onSocket(ws,u){
   }
   ws.isAlive=true;ws.on('pong',()=>{ws.isAlive=true});
   ws.on('message',raw=>{
-    if(raw.length>MAX_IMG*1.5)return;
+    if(raw.length>(isPro(u)?PRO_IMG:MAX_IMG)*1.5)return;
     let m;try{m=JSON.parse(raw)}catch(e){return}
     try{handle(ws,u,m)}catch(e){ws.send(JSON.stringify({t:'error',error:e.code?e.message:'ошибка сервера',cid:m&&m.cid}));if(!e.code)console.error(e)}
   });
@@ -1222,7 +1289,7 @@ function handle(ws,u,m){
       const dk=m.cid?u.id+'|'+String(m.cid).slice(0,40):null,dup=dk&&SENT.get(dk);
       if(dup){ws.send(JSON.stringify({t:'ack',cid:m.cid,id:dup.id,chat:c.id}));return}
       if(!limit('msg:'+u.id,30,10e3))throw E(429,'Слишком быстро');
-      const text=String(m.text||'').slice(0,MAX_TEXT).trim(),img=cleanImg(m.img);
+      const text=String(m.text||'').slice(0,MAX_TEXT).trim(),img=cleanImg(m.img,isPro(u));
       let stk=null,pk=null;
       if(m.sticker&&typeof m.sticker==='object'){
         pk=DB.packs[String(m.sticker.pack||'')];
@@ -1290,7 +1357,7 @@ function handle(ws,u,m){
     case 'typing':if(member(c,u.id)&&limit('typ:'+u.id,8,3e3))toChat(c,{t:'typing',chat:c.id,user:u.id},u.id);return;
     case 'read':{
       if(!member(c,u.id))return;const ts=Math.min(+m.ts||0,now());
-      c.read=c.read||{};if(ts>(c.read[u.id]||0)){c.read[u.id]=ts;mark('c:'+c.id);toChat(c,{t:'read',chat:c.id,user:u.id,ts})}return;
+      c.read=c.read||{};if(ts>(c.read[u.id]||0)){c.read[u.id]=ts;mark('c:'+c.id);const o={t:'read',chat:c.id,user:u.id,ts};if(ghost(u))sendTo(u.id,o);else toChat(c,o)}return;
     }
     /* ----- voice channels ----- */
     case 'vjoin':{
@@ -1380,7 +1447,7 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/ai/stream'&&req.method==='POST')return aiStream(req,res,userOf(req));
     if(p.startsWith('/api/')){
       const fn=API[req.method+' '+p];if(!fn)return send(res,404,{error:'нет такого запроса'});
-      if(req.method!=='GET'&&!sameOrigin(req))return send(res,403,{error:'запрос с чужого сайта'});
+      if(req.method!=='GET'&&!sameOrigin(req)&&url.pathname!=='/api/pro/paid')return send(res,403,{error:'запрос с чужого сайта'});
       const b=req.method==='POST'?await body(req):{};
       return send(res,200,await fn(req,res,b,userOf(req),url.searchParams));
     }
