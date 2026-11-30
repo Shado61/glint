@@ -26,7 +26,7 @@ const KINDS={
 };
 
 function log(r,t){r.log.push({t,ts:now()});if(r.log.length>40)r.log.splice(0,r.log.length-40)}
-function seatOut(r,uid){if(isBot(uid)){const b=BOTS.get(uid)||{};return {id:uid,name:b.name||'Бот',avatar:'',color:'#7b8bff',online:true,bot:true,lvl:b.lvl||'normal'}}
+function seatOut(r,uid){if(isBot(uid)){const b=BOTS.get(uid)||{};return {id:uid,name:b.name||'Бот',avatar:'',color:'#7b8bff',online:true,bot:true,lvl:b.lvl||'normal',elo:b.elo||undefined}}
   const u=DB.users[uid]||{};return {id:uid,name:u.name||'Игрок',avatar:u.avatar||'',color:u.color||'#5b8cff',online:!!(ctx.ONLINE&&ctx.ONLINE.has(uid))}}
 function view(r,uid){
   const o={id:r.id,kind:r.kind,name:KINDS[r.kind].n,host:r.host,st:r.st,players:r.players.map(p=>seatOut(r,p)),min:KINDS[r.kind].min,max:KINDS[r.kind].max,log:r.log.slice(-8),me:uid,dl:r.dl||null,now:now(),wins:r.wins||{},canBot:!!(BOTAI&&BOTAI.KINDS.has(r.kind))};
@@ -360,12 +360,22 @@ Object.assign(VIEW,MORE.VIEW);Object.assign(LEAVE,MORE.LEAVE);
 const BOTAI=require('./bots.js')({AI:MORE.AI,unoPlayable,beats,durCanAdd,durLimit,inGame});
 /* a bot makes its move a moment after the table changes, one bot at a time, like a person would */
 const BT=new Map(),BFAIL=new Map();
+/* the chess bot thinks in its own thread (chessworker.js); if the thread can't start, it thinks here */
+let CW=null,CWn=0;const CWQ=new Map();
+function chessThink(g,uid,lvl,info){return new Promise(ok=>{
+  try{if(!CW){const {Worker}=require('worker_threads');CW=new Worker(require('path').join(__dirname,'chessworker.js'));
+      CW.on('message',m=>{const f=CWQ.get(m.id);if(f){CWQ.delete(m.id);f(m.a)}});CW.on('error',()=>{CW=null;for(const f of CWQ.values())f(null);CWQ.clear()});CW.unref()}
+    const id=++CWn;CWQ.set(id,ok);CW.postMessage({id,g:JSON.parse(JSON.stringify(g)),uid,lvl,info});setTimeout(()=>{if(CWQ.has(id)){CWQ.delete(id);ok(null)}},8000)}
+  catch(e){try{ok(BOTAI.BOT.chess({g},uid,lvl,info))}catch(x){ok(null)}}})}
 function botKick(r){if(!BOTAI||r.st!=='play'||!r.g||!r.players.some(isBot)||!BOTAI.BOT[r.kind])return;clearTimeout(BT.get(r.id));
   const g=r.g,wait=r.kind==='liar'&&g.reveal?4500:r.kind==='chess'||r.kind==='checkers'?600+Math.random()*900:750+Math.random()*900;
   BT.set(r.id,setTimeout(()=>{BT.delete(r.id);if(ROOMS.get(r.id)!==r||r.st!=='play')return;
     if(r.kind==='liar'&&r.g.reveal){const b=r.players.find(isBot);try{RULES.liar.act(r,b,{a:'next'});push(r)}catch(e){}return}
-    for(const b of shuffle(r.players.filter(isBot))){const lvl=(BOTS.get(b)||{}).lvl||'normal';let a=null;
-      try{a=BOTAI.BOT[r.kind](r,b,lvl)}catch(e){console.error('[bots] think',r.kind,e.message)}
+    if(r.kind==='chess'){const g=r.g,b=r.players.filter(isBot).find(p=>g.p[g.turn]===p||(g.offer&&g.offer!==p));if(!b)return;const info=BOTS.get(b)||{},key=(g.hist||[]).length+':'+g.offer;
+      chessThink(g,b,info.lvl||'normal',info).then(a=>{if(!a||ROOMS.get(r.id)!==r||r.st!=='play'||(r.g.hist||[]).length+':'+r.g.offer!==key)return;
+        try{RULES.chess.act(r,b,a);push(r)}catch(e){console.error('[bots] chess',e.message)}});return}
+    for(const b of shuffle(r.players.filter(isBot))){const info=BOTS.get(b)||{},lvl=info.lvl||'normal';let a=null;
+      try{a=BOTAI.BOT[r.kind](r,b,lvl,info)}catch(e){console.error('[bots] think',r.kind,e.message)}
       if(!a)continue;const fk=r.id+b,n=BFAIL.get(fk)||0;if(n>=3)continue;
       try{RULES[r.kind].act(r,b,a);BFAIL.delete(fk);push(r);return}catch(e){BFAIL.set(fk,n+1);console.error('[bots] move',r.kind,JSON.stringify(a),e.message)}}
     /* nothing to do: wait for people (the turn timers still move for a bot that got stuck) */
@@ -431,9 +441,12 @@ API['POST /api/game/bot']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(r
   if(!BOTAI.KINDS.has(r.kind))throw E(400,'В эту игру боты не играют — тут нужно разговаривать');if(r.st==='play')throw E(400,'Игра уже идёт');
   if(r.players.length>=KINDS[r.kind].max)throw E(400,'Комната заполнена');
   const lvl=['easy','normal','hard'].includes(b.lvl)?b.lvl:'normal';const used=new Set(r.players.map(nm));
+  /* chess: a rating like on chess sites (250 … 2300); the level for draws and timers follows from it */
+  const elo=r.kind==='chess'?Math.max(100,Math.min(2300,(b.elo|0)||({easy:500,normal:1100,hard:1700}[lvl]))):0;
   const name=(BOTAI.NAMES.filter(n=>!used.has('🤖 '+n)).sort(()=>Math.random()-.5)[0]||'Бот')+'';
-  const id='bot:'+crypto.randomBytes(4).toString('hex'),info={name:'🤖 '+name,lvl};BOTS.set(id,info);r.bots=r.bots||{};r.bots[id]=info;
-  r.players.push(id);log(r,`${info.name} (${{easy:'лёгкий',normal:'средний',hard:'сильный'}[lvl]}) садится за стол`);push(r);return view(r,u.id)};
+  const lv2=elo?(elo<800?'easy':elo<1400?'normal':'hard'):lvl;
+  const id='bot:'+crypto.randomBytes(4).toString('hex'),info={name:'🤖 '+name,lvl:lv2,elo:elo||undefined};BOTS.set(id,info);r.bots=r.bots||{};r.bots[id]=info;
+  r.players.push(id);log(r,`${info.name} (${elo?'рейтинг '+elo:{easy:'лёгкий',normal:'средний',hard:'сильный'}[lvl]}) садится за стол`);push(r);return view(r,u.id)};
 API['POST /api/game/emote']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);const e=String(b.e||'');if(!['😂','👍','😡','😱','🔥','😎','🤝','🫡'].includes(e))throw E(400,'Нет такой реакции');
   if(!ctx.limit('gem:'+u.id,8,10e3))throw E(429,'Не так быстро');for(const p of r.players)sendTo(p,{t:'gemote',id:r.id,from:u.id,name:u.name,e});return {ok:true}};
 API['POST /api/game/end']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id);if(r.host!==u.id&&!canAdm(u,'games'))throw E(403,'Нет прав');

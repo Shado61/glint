@@ -1564,3 +1564,6 @@ body.in-game .mini-call{z-index:46}
 .gs-bar{width:70px;height:6px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden}.gs-bar i{display:block;height:100%;background:linear-gradient(90deg,#5b8cff,#81b64c)}.gs-row em{font-style:normal;font-weight:800;width:40px;text-align:right}
 
 .cb-sq{width:100%;height:100%;overflow:hidden}.cb-sq .cb-pc{max-width:92%;max-height:92%}
+.bot-lv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:6px 0 10px}
+.bot-lv button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border-radius:16px;background:rgba(127,127,127,.12);color:inherit;text-align:left;border:2px solid transparent}
+.bot-lv button:active{border-color:var(--accent,#5b8cff)}.bot-lv b{font-size:20px}.bot-lv span{font-weight:700;font-size:13px}.bot-lv small{opacity:.7;font-size:11.5px;line-height:1.3}

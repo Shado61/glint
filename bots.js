@@ -97,22 +97,36 @@ function chEval(b,c){let s=0,mat=0;for(let y=0;y<8;y++)for(let x=0;x<8;x++){cons
     s+=p[0]===c?v:-v}
   return s}
 const chCap=(st,m)=>{const t=st.b[m.to[1]][m.to[0]];return t?PV[t[1]]*10-PV[st.b[m.from[1]][m.from[0]][1]]:m.ep?990:m.promo?800:-1e4};
-function chQ(st,c,a,b,d){const stand=chEval(st.b,c);if(stand>=b)return stand;if(stand>a)a=stand;if(d<=0)return stand;
+/* a search can be stopped when its time is up (the server must stay quick for everybody) */
+const ABORT={};let DL=0,NODES=0;const tick=()=>{if((++NODES&127)===0&&Date.now()>DL)throw ABORT};
+function chQ(st,c,a,b,d){tick();const stand=chEval(st.b,c);if(stand>=b)return stand;if(stand>a)a=stand;if(d<=0)return stand;
   const L=AI.chLegal(st,c).filter(m=>st.b[m.to[1]][m.to[0]]||m.ep||m.promo==='Q').sort((x,y)=>chCap(st,y)-chCap(st,x));
   for(const m of L){const v=-chQ(chNext(st,m,c),oppC(c),-b,-a,d-1);if(v>=b)return v;if(v>a)a=v}return a}
-function chNM(st,c,d,a,b,ply){const L=AI.chLegal(st,c);
+function chNM(st,c,d,a,b,ply){tick();const L=AI.chLegal(st,c);
   if(!L.length){const k=AI.kingAt(st.b,c);return k&&AI.attacked(st.b,k[0],k[1],oppC(c))?-1e6+ply:0}
   if(d<=0)return chQ(st,c,a,b,3);
   L.sort((x,y)=>chCap(st,y)-chCap(st,x));
   for(const m of L){const v=-chNM(chNext(st,m,c),oppC(c),d-1,-b,-a,ply+1);if(v>=b)return v;if(v>a)a=v}return a}
-BOT.chess=(r,uid,lvl)=>{const g=r.g;const o=offer(g,uid,lvl);if(o)return o;if(!turnOf(g,uid))return null;const c=g.turn===0?'w':'b',st={b:g.b,cs:g.cs,ep:g.ep};
+/* Chess bots by rating, like on chess sites. A rating sets how deep the bot thinks, how much it "misjudges" moves
+   (noise in centipawns) and how often it simply blunders. ~250 makes random moves and hangs pieces; 2000 thinks
+   4 half-moves ahead with captures to the end, without mistakes. */
+const ELO=[[250,1,380,.5,0],[500,1,200,.3,0],[800,2,100,.15,250],[1100,2,50,.07,350],[1400,3,24,.03,700],[1700,3,9,.008,1000],[2000,4,0,0,1500],[2300,5,0,0,2200]];
+function eloCfg(elo){let c=ELO[0];for(const x of ELO)if(elo>=x[0])c=x;return {d:c[1],noise:c[2],blunder:c[3],ms:c[4]||200}}
+function chScores(st,c,L,maxD,ms){DL=Date.now()+ms;NODES=0;let done=L.map(m=>({m,v:chCap(st,m)/100}));
+  for(let d=1;d<=maxD;d++){try{const cur=[];let best=-Infinity;
+      for(const x of done.slice().sort((a,b)=>b.v-a.v)){const v=-chNM(chNext(st,x.m,c),oppC(c),d-1,-Infinity,Infinity,1);cur.push({m:x.m,v});if(v>best)best=v}
+      done=cur}catch(e){if(e!==ABORT)throw e;break}
+    if(Date.now()>DL)break}
+  return done}
+BOT.chess=(r,uid,lvl,info)=>{const g=r.g;const elo=(info&&info.elo)||({easy:500,normal:1100,hard:1700}[lvl]||1100),C2=eloCfg(elo);
+  const o=offer(g,uid,elo<800?'easy':lvl);if(o)return o;if(!turnOf(g,uid))return null;const c=g.turn===0?'w':'b',st={b:g.b,cs:g.cs,ep:g.ep};
   const L=AI.chLegal(st,c);if(!L.length)return null;let m;
-  if(lvl==='easy'&&R()<.3)m=pickR(L);
-  else{const D=lvl==='hard'?3:lvl==='easy'?1:2;let best=-Infinity,B=[];
-    L.sort((x,y)=>chCap(st,y)-chCap(st,x));
-    for(const x of L){const v=-chNM(chNext(st,x,c),oppC(c),D-1,-Infinity,-best+1,1)+(lvl==='easy'?R()*60:R()*4);if(v>best){best=v;B=[x]}else if(v===best)B.push(x)}
-    m=pickR(B)}
-  return {a:'move',from:m.from,to:m.to,promo:m.promo||'Q'}};
+  if(R()<C2.blunder)m=pickR(L);  /* a careless move, like a beginner */
+  else{const sc=chScores(st,c,L,C2.d,C2.ms);let best=-Infinity;
+    for(const x of sc){const v=x.v+(C2.noise?(R()+R()-1)*C2.noise:0);if(v>best){best=v;m=x.m}}}
+  /* weak bots promote to a queen only most of the time */
+  const promo=m.promo?(elo<500&&R()<.3?pickR(['R','B','N']):'Q'):'Q';
+  return {a:'move',from:m.from,to:m.to,promo}};
 
 /* ---------------- Морской бой: добиваем раненые, остальное — «шахматкой» ---------------- */
 const K=(x,y)=>x+','+y;

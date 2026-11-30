@@ -268,9 +268,9 @@ function gameDraw(){
   if(v.st==='lobby'){
     body=`<div class="g-panel g-lobby"><h3>${GAME_INFO[v.kind].e} ${esc(v.name)}</h3><p class="hint">${GAME_INFO[v.kind].d}</p>
       <div class="g-code" data-act="adm-copy" data-v="${esc(v.id)}"><small>Код комнаты</small><b>${esc(v.id)}</b><span>нажмите, чтобы скопировать</span></div>
-      <div class="g-players">${v.players.map(p=>`<div class="g-pl">${avatar(S.users[p.id]||p,'s')}<b>${esc(p.name)}</b>${p.bot?`<i class="g-bot">${{easy:'лёгкий',normal:'средний',hard:'сильный'}[p.lvl]||'бот'}</i>`:''}${p.id===v.host?'<i>👑 хозяин</i>':''}${host&&p.id!==me?`<button class="gbtn ic" data-act="gkick" data-id="${p.id}" aria-label="Убрать">${ic('x')}</button>`:''}</div>`).join('')}
+      <div class="g-players">${v.players.map(p=>`<div class="g-pl">${avatar(S.users[p.id]||p,'s')}<b>${esc(p.name)}</b>${p.bot?`<i class="g-bot">${(p.elo?p.elo+' Эло':{easy:'лёгкий',normal:'средний',hard:'сильный'}[p.lvl])||'бот'}</i>`:''}${p.id===v.host?'<i>👑 хозяин</i>':''}${host&&p.id!==me?`<button class="gbtn ic" data-act="gkick" data-id="${p.id}" aria-label="Убрать">${ic('x')}</button>`:''}</div>`).join('')}
         ${v.players.length<v.max?`<button class="g-pl g-add" data-act="ginv">＋ Пригласить друзей</button>`:''}</div>
-      ${host&&v.canBot&&v.players.length<v.max?`<div class="g-botrow"><span class="hint" style="width:100%">🤖 Добавить бота:</span>${[['easy','Лёгкий'],['normal','Средний'],['hard','Сильный']].map(([k,n])=>`<button class="gbtn" data-act="gbot" data-v="${k}">${n}</button>`).join('')}</div>`:''}
+      ${host&&v.canBot&&v.players.length<v.max?`<div class="g-botrow"><span class="hint" style="width:100%">🤖 Добавить бота:</span>${v.kind==='chess'?BOT_ELO.map(([e,n])=>`<button class="gbtn" data-act="gbot" data-elo="${e}">${e} · ${n}</button>`).join(''):BOT_LV.map(([k,n])=>`<button class="gbtn" data-act="gbot" data-v="${k}">${n}</button>`).join('')}</div>`:''}
       ${host?`<button class="gbtn primary g-start" data-act="gstart" ${v.players.length<v.min?'disabled':''}>${v.players.length<v.min?`Нужно минимум ${v.min} игрока`:'▶ Начать игру'}</button>`:'<p class="hint" style="text-align:center">Ждём, пока хозяин начнёт игру…</p>'}
     </div>`;
   }else if(v.kind==='uno')body=gUno(v,g);
@@ -290,6 +290,19 @@ function gameDraw(){
   gamePill();
 }
 /* ---------- the new games: buttons and panels over the 3D scene ---------- */
+/* bot levels: chess by rating like on chess sites, the other games — three levels */
+const BOT_ELO=[[250,'Новичок'],[500,'Начинающий'],[800,'Любитель'],[1100,'Клубный'],[1400,'Опытный'],[1700,'Эксперт'],[2000,'Мастер'],[2300,'Гроссмейстер']];
+const BOT_ELO_D={250:'Делает случайные ходы и зевает фигуры',500:'Часто ошибается, видит только размены',800:'Думает на ход вперёд, иногда зевает',1100:'Играет уверенно, ошибается редко',
+  1400:'Считает варианты на 3 полухода',1700:'Почти не ошибается',2000:'Считает на 4 полухода до конца разменов',2300:'Самый сильный: глубокий расчёт'};
+const BOT_LV=[['easy','Лёгкий'],['normal','Средний'],['hard','Сильный']];
+const BOT_LV_D={easy:'Ошибается нарочно — для разминки',normal:'Играет честно, без глубокого расчёта',hard:'Думает наперёд, ошибается редко'};
+function gBotPick(k){const I=GAME_INFO[k]||{},max=({uno:9,durak:5,poker:7,liar:5,bj:6,yacht:5}[k])||1,def={uno:2,durak:2,poker:3,liar:2}[k]||1;
+  sheet(`<h2>🤖 ${esc(I.n||'Игра')} с ботом</h2>
+    ${max>1?`<div class="set-row"><span class="mid"><b>Сколько ботов</b></span><select class="input" id="gbotn" style="width:auto">${Array.from({length:max},(_,i)=>`<option ${i+1===def?'selected':''}>${i+1}</option>`).join('')}</select></div>`:''}
+    <div class="section-t set-sec">${k==='chess'?'Рейтинг бота (Эло)':'Сложность'}</div>
+    <div class="bot-lv">${k==='chess'?BOT_ELO.map(([e,n])=>`<button data-act="gbotgo" data-k="${k}" data-elo="${e}"><b>${e}</b><span>${n}</span><small>${BOT_ELO_D[e]}</small></button>`).join('')
+      :BOT_LV.map(([l,n])=>`<button data-act="gbotgo" data-k="${k}" data-v="${l}"><b>${n}</b><small>${BOT_LV_D[l]}</small></button>`).join('')}</div>
+    ${k==='chess'?'<p class="hint">Рейтинг примерный, как у ботов на шахматных сайтах: 250 — первые партии, 1100 — уверенный любитель, 2000+ — сильный игрок.</p>':''}`)}
 const DUEL=new Set(['ttt','gomoku','c4','reversi','checkers','chess','sea']);
 const SIDE={ttt:['✕','◯'],gomoku:['⚫ чёрные','⚪ белые'],c4:['🔴 красные','🟡 жёлтые'],reversi:['⚫ чёрные','⚪ белые'],checkers:['⚪ белые','⚫ чёрные'],chess:['♔ белые','♚ чёрные'],sea:['','']};
 function gDuelEnd(v,g){const me=S.me.id,w=g.win;return `<div class="g-panel g-end"><h3>${w==='draw'?'🤝 Ничья':w===me?'🏆 Победа!':w?'Победа соперника':'Игра окончена'}</h3>
@@ -448,7 +461,7 @@ function cbBar(v,g,uid,side){const p=v.players.find(x=>x.id===uid)||{id:uid,name
   let cap='',adv=0;if(chess&&g.cap){const mine=g.cap[side]||[],theirs=g.cap[side==='w'?'b':'w']||[];adv=mine.reduce((s,x)=>s+PVAL[x[1]],0)-theirs.reduce((s,x)=>s+PVAL[x[1]],0);
     cap=mine.slice().sort((a,b)=>PVAL[b[1]]-PVAL[a[1]]).map(x=>cbPiece(x[1],x[0],cbSet()==='glyph'?'glyph':'classic')).join('')}
   const on=v.st==='play'&&g.p[g.turn]===uid,clk=g.clock&&v.st==='play'?`<span class="g-clk cb-clk ${on?'on':''}" data-ms="${g.clock[uid]}" data-run="${on?1:0}" data-t="${g.tick-v.now+Date.now()}"><b></b></span>`:'';
-  return `<div class="cb-bar ${on?'on':''}">${avatar(S.users[uid]||p,'s')}<span class="mid"><b>${esc(p.name)}${p.bot?` <i class="cb-bot">${{easy:'лёгкий',normal:'средний',hard:'сильный'}[p.lvl]||'бот'}</i>`:''}</b><span class="cb-cap">${cap}${adv>0?`<em>+${adv}</em>`:''}</span></span>${clk}</div>`}
+  return `<div class="cb-bar ${on?'on':''}">${avatar(S.users[uid]||p,'s')}<span class="mid"><b>${esc(p.name)}${p.bot?` <i class="cb-bot">${(p.elo?p.elo+' Эло':{easy:'лёгкий',normal:'средний',hard:'сильный'}[p.lvl])||'бот'}</i>`:''}</b><span class="cb-cap">${cap}${adv>0?`<em>+${adv}</em>`:''}</span></span>${clk}</div>`}
 function cbBoard(v){const g=v.g,chess=v.kind==='chess',me=g.me,flip=S.gflip?me!==1:me===1,[,L,D]=CB_THEMES[cbTheme()],set=cbSet();
   const sel=S.gsel,M=g.moves||[],my=v.st==='play'&&g.p[g.turn]===S.me.id;const tg=new Map();
   if(sel)for(const m of M)if(m.from[0]===sel[0]&&m.from[1]===sel[1])tg.set(m.to.join(),chess?!!g.b[m.to[1]][m.to[0]]||!!m.ep:!!m.cap);
@@ -4244,9 +4257,10 @@ document.addEventListener('click',async e=>{
     case 'cbt':if(!cbOk(el.dataset.v)){proSheet('Премиум-стили досок — в Manasenger Pro');break}store.set('cbt',el.dataset.v);if(G3)G3.refresh();gameDraw();if(el.closest('.sheet'))gMenuSheet();break;
     case 'cbs':if(!cbOk(el.dataset.v)){proSheet('Неоновые фигуры — в Manasenger Pro');break}store.set('cbs',el.dataset.v);gameDraw();if(el.closest('.sheet'))gMenuSheet();break;
     case 'cbflip':S.gflip=!S.gflip;closeLayer();gameDraw();break;
-    case 'gbot':{try{gameSet(await api('/api/game/bot',{id:S.game.id,lvl:el.dataset.v}))}catch(err){toast(err.message)}break}
-    case 'gbotq':{if(!S.me.pro){proSheet('Создавать игры с друзьями и ботами можно с Manasenger Pro');break}const k=el.dataset.v;
-      try{let v=await api('/api/game/new',{kind:k});const n={uno:2,durak:2,poker:3,liar:2}[k]||1;for(let i=0;i<n;i++)v=await api('/api/game/bot',{id:v.id,lvl:'normal'});
+    case 'gbot':{try{gameSet(await api('/api/game/bot',{id:S.game.id,lvl:el.dataset.v,elo:+el.dataset.elo||undefined}))}catch(err){toast(err.message)}break}
+    case 'gbotq':{if(!S.me.pro){proSheet('Создавать игры с друзьями и ботами можно с Manasenger Pro');break}gBotPick(el.dataset.v);break}
+    case 'gbotgo':{const k=el.dataset.k,elo=+el.dataset.elo||0,lvl=el.dataset.v||'normal',n=Math.max(1,+(($('#gbotn')||{}).value||{uno:2,durak:2,poker:3,liar:2}[k]||1));closeLayer();
+      try{let v=await api('/api/game/new',{kind:k});for(let i=0;i<n;i++)v=await api('/api/game/bot',{id:v.id,lvl,elo:elo||undefined});
         if(v.players.length>=v.min)v=await api('/api/game/start',{id:v.id});gameOpen(v)}catch(err){toast(err.message)}break}
     case 'ghold':gAct('hold',{i:+el.dataset.v});break;
     case 'gresign':if(confirm('Сдаться?'))gAct('resign');break;
