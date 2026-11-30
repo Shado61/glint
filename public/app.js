@@ -86,15 +86,41 @@ const WIN=isLite()?50:IOS?60:matchMedia('(pointer:coarse)').matches?80:120; /* m
 function trHTML(m){const t=m.tr;return `<div class="trx">${t.sum?`<b>Кратко:</b> ${esc(t.sum)}<hr>`:''}${esc(t.text)}</div>`}
 async function proSheet(why){
   sheet(`<h2>✦ Manasenger Pro</h2><div id="prob"><div class="empty">Загружаем…</div></div>`);
-  try{S.pro=await api('/api/pro')}catch(e){$('#prob').innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
-  const P=S.pro,b=$('#prob');if(!b)return;
+  try{S.pro=await api('/api/pro')}catch(e){const b=$('#prob');if(b)b.innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
+  proDraw(why);
+}
+const proDate=t=>new Date(t).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+function proDraw(why){
+  const P=S.pro,b=$('#prob');if(!b||!P)return;
+  const B=S.proBuy=S.proBuy||{};if(!B.days||!(P.plans||[]).some(x=>x.d===B.days))B.days=(P.plans&&P.plans[0]||{}).d;
+  const plan=(P.plans||[]).find(x=>x.d===B.days)||{},R=P.req;
+  const wait=R&&R.st==='wait',no=R&&R.st==='no'&&Date.now()-R.ts<7*864e5;
+  const buy=P.admin?'':`<div class="section-t set-sec">💳 ${P.on?'Продлить':'Купить'} через Kaspi</div>
+    ${wait?`<div class="pro-wait"><b>⏳ Чек на проверке</b><small>Отправлен ${new Date(R.ts).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})} · ${R.days} дн. · ${esc(String(R.price))} ₸. Как только администратор проверит перевод, Pro включится сам — придёт уведомление.</small></div>`:''}
+    ${no?`<div class="pro-wait no"><b>Заявка отклонена</b><small>${esc(R.why||'Оплата не найдена')}. Если это ошибка — отправьте чек ещё раз или напишите администратору.</small></div>`:''}
+    <div class="pro-plans">${(P.plans||[]).map(x=>`<button class="pro-plan ${x.d===B.days?'on':''}" data-act="proplan" data-v="${x.d}"><b>${esc(x.n||x.d+' дн.')}</b><span>${esc(x.t)}</span>${x.d>=90?`<i>−${Math.round((1-x.p/(P.plans[0].p*x.d/P.plans[0].d))*100)}%</i>`:''}</button>`).join('')}</div>
+    <ol class="pro-steps">
+      <li><b>Переведите ${esc(plan.t||'')} на Kaspi</b><span class="pro-kaspi"><span>${esc(P.kaspi)}${P.kaspiName?` · ${esc(P.kaspiName)}`:''}</span><button class="gbtn" data-act="procopy" data-v="${esc(P.kaspi)}">Скопировать</button></span><small>В комментарии к переводу напишите свой логин: <b>@${esc(S.me.username)}</b></small></li>
+      <li><b>Сделайте скриншот чека</b><small>В Kaspi: история → перевод → «Чек» → скриншот экрана</small></li>
+      <li><b>Прикрепите чек сюда</b>
+        <span class="pro-check">${B.img?`<img src="${esc(B.img)}" alt="Чек" data-act="zoom">`:''}<button class="gbtn" data-act="procheck">${ic('image')}${B.img?'Другой скриншот':'Выбрать скриншот'}</button></span></li>
+    </ol>
+    <input type="file" id="proFile" accept="image/*" hidden>
+    <div class="btns"><button class="gbtn primary pro-buy" data-act="prosend" ${B.img&&!B.busy?'':'disabled'}>${B.busy?'Отправляем…':'Отправить чек · '+esc(plan.t||'')}</button></div>
+    <p class="hint">Проверка вручную, обычно в течение дня. Без перевода чек не подтвердится.</p>`;
   b.innerHTML=`${why?`<p class="hint pro-why">${esc(why)}</p>`:''}
-    <div class="pro-hero ${P.on?'on':''}"><span class="pro-gem">✦</span><b>${P.on?'Pro активен':'Больше возможностей'}</b><small>${P.on?(P.admin?'У администратора Pro всегда':'до '+new Date(P.until).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})):esc(P.price)}</small></div>
+    <div class="pro-hero ${P.on?'on':''}"><span class="pro-gem">✦</span><b>${P.on?'Pro активен':'Больше возможностей'}</b><small>${P.on?(P.admin?'У администратора Pro всегда':'до '+proDate(P.until)):'от '+esc(P.price)}</small></div>
+    ${P.on?`<div class="section-t set-sec">Настройки Pro</div>
+      <div class="set-row"><span class="mid"><b>👻 Невидимка</b><small>Скрыть «в сети», время захода и прочтения</small></span><button class="sw ${P.ghost?'on':''}" data-act="proghost" aria-label="Невидимка"><i></i></button></div>
+      <div class="set-row"><span class="mid"><b>🌈 Сияющие аватарки</b><small>Показывать кольцо Pro у аватарок на этом устройстве</small></span><button class="sw ${store.get('proRing','on')!=='off'?'on':''}" data-act="proring" aria-label="Кольцо Pro"><i></i></button></div>
+      <div class="set-row"><span class="mid"><b>😎 Эмодзи-статус</b><small>Виден всем на вашей аватарке</small></span><span class="pro-emo">${['','🔥','😎','💜','🎮','📚','🌙','⚡','🌸','👑'].map(e=>`<button class="${(S.me.emo||'')===e?'on':''}" data-act="proemo" data-v="${e}" aria-label="${e||'Без статуса'}">${e||'✕'}</button>`).join('')}</span></div>`:''}
+    <div class="section-t set-sec">Что даёт Pro</div>
     <div class="pro-list">${P.features.map(([e,t,d])=>`<div class="pro-f"><span class="pe">${e}</span><span class="mid"><b>${esc(t)}</b><small>${esc(d)}</small></span></div>`).join('')}</div>
-    ${P.on?`<div class="set-row"><span class="mid"><b>👻 Невидимка</b><small>Скрыть «в сети», время захода и прочтения</small></span><button class="sw ${P.ghost?'on':''}" data-act="proghost" aria-label="Невидимка"><i></i></button></div>`:''}
-    ${P.pay?`<div class="btns"><button class="gbtn primary pro-buy" data-act="propay">${P.on?'Продлить':'Оформить'} · ${esc(P.price)}</button></div>`:''}
-    <div class="map-find pro-code"><input class="input" id="procode" placeholder="Промокод PRO-…" autocomplete="off" autocapitalize="characters"><button class="gbtn" data-act="proredeem">Активировать</button></div>
-    ${!P.pay&&!P.on?'<p class="hint">Оплата скоро появится. Сейчас Pro можно получить по промокоду.</p>':''}`}
+    ${buy}
+    ${P.pay?`<div class="btns"><button class="gbtn" data-act="propay">Оплатить картой онлайн</button></div>`:''}
+    <div class="section-t set-sec">Промокод</div>
+    <div class="map-find pro-code"><input class="input" id="procode" placeholder="Промокод PRO-…" autocomplete="off" autocapitalize="characters"><button class="gbtn" data-act="proredeem">Активировать</button></div>`;
+}
 async function catchupSheet(){
   if(!S.me.pro){proSheet('Пересказ непрочитанного — в Manasenger Pro');return}
   const c=S.chats[S.cur];if(!c)return;
@@ -117,7 +143,8 @@ let tt;function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add(
 const initials=n=>String(n||'?').trim().split(/\s+/).map(w=>Array.from(w).find(ch=>/[\p{L}\p{N}]/u.test(ch))).filter(Boolean).slice(0,2).join('').toUpperCase()||'?';
 function avatar(u,size='',dot=true){
   if(!u)return `<span class="ava ${size}">?</span>`;
-  return `<span class="ava ${size}" style="--c:${esc(u.color||'#5b8cff')}">${u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}</span>`;
+  /* Manasenger Pro: a glowing ring around the avatar and an emoji status in the corner */
+  return `<span class="ava ${size} ${u.pro&&!u.bot&&store.get('proRing','on')!=='off'?'pro-ring':''}" style="--c:${esc(u.color||'#5b8cff')}">${u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?`<i class="emo">${esc(u.emo)}</i>`:''}</span>`;
 }
 function chatAvatar(c,size){
   if(c.type==='dm')return avatar(peerOf(c),size);
@@ -207,7 +234,7 @@ function petSheet(tab){
   sheet(`<div class="pet-hero ${mood}" data-act="petpat" id="petHero">${petSvgOf(c,null,true)}<span class="pet-hearts" id="petHearts"></span></div>
     <div class="pet-name"><input class="input" id="petName" maxlength="20" value="${esc(p.name||'Серийчик')}" aria-label="Имя питомца"><button class="gbtn" data-act="petname" aria-label="Сохранить имя">${ic('check')}</button></div>
     <p class="pet-mood">${moodText}</p>
-    <div class="pet-stat"><span>${esc(P.STAGES[st].n)}</span><b>${fire(c,false)||'🔥 '+((c.streak&&c.streak.n)||0)}</b><span>Рекорд: ${best} дн.</span></div>
+    <div class="pet-stat"><span>${esc(P.STAGES[st].n)}</span><b>${fire(c,false)||'🔥 '+((c.streak&&c.streak.n)||0)}</b><span>Рекорд: ${best} дн.</span></div>${c.streak&&c.streak.fz?'<p class="pet-mood">❄️ Вчерашний день заморожен Pro — серия сохранена</p>':''}
     ${next?`<div class="pet-prog"><i style="width:${Math.min(100,Math.round(days/next.from*100))}%"></i></div><p class="pet-mood dim">Ещё ${next.from-days} дн. подряд — и станет «${esc(next.n)}»</p>`:'<p class="pet-mood dim">Максимальная стадия — Легенда ✨</p>'}
     <div class="set-row pet-walk"><span class="mid"><b>Гуляет по чату</b><small>Перетаскивай его пальцем куда угодно</small></span><button class="sw ${fl?'on':''}" data-act="petfloat" role="switch" aria-checked="${fl}" aria-label="Гуляет по чату"><i></i></button></div>
     <div class="seg pet-tabs">${Object.entries(groups).map(([k,[n]])=>`<button class="${S.petTab===k?'on':''}" data-act="pettab" data-v="${k}">${n}</button>`).join('')}</div>
@@ -215,7 +242,8 @@ function petSheet(tab){
     <div class="btns"><button class="gbtn" data-act="petrand">🎲 Случайный образ</button></div>
     <p class="pet-mood dim">Нажми на питомца — погладить, поводи пальцем — он следит глазами. Наряд видят все в чате.</p>`);
   const hero=$('#petHero');
-  if(R&&!isLite()){const look=petLook(c);
+  /* an egg wears nothing: in the editor the 3D pet shows how it will look once hatched, so every item is visible */
+  if(R&&!isLite()){const look=petLook(c);if(look.days<3){look.days=3;hero.insertAdjacentHTML('beforeend','<span class="pet-prev">Так он будет выглядеть, когда вылупится</span>')}
     if(S.p3d&&S.p3d.alive!==false){hero.querySelector('svg')&&hero.querySelector('svg').remove();hero.prepend(S.p3d.el);S.p3d.set(look)}
     else{const h=R.mount(hero,look);if(h){S.p3d=h;const sv=hero.querySelector('svg');if(sv)sv.remove()}}
     hero.classList.add('is3d')}
@@ -242,7 +270,7 @@ function petTilt(h){if(!h)return;
 function fire(c,big){
   const s=c&&c.streak;
   /* the streak is shown by the pet itself: it and the fire are the same thing */
-  if(c&&c.pet&&s&&s.n>=1&&!big)return `<span class="fire petf ${s.today?'':'cold'}" title="${esc(c.pet.name||'Серийчик')}: ${s.n} дн. подряд${s.today?'':' — напишите сегодня!'}">${petSvgOf(c)}${s.n}${s.today?'':'⏳'}</span>`;
+  if(c&&c.pet&&s&&s.n>=1&&!big)return `<span class="fire petf ${s.today?'':'cold'}" title="${esc(c.pet.name||'Серийчик')}: ${s.n} дн. подряд${s.today?'':' — напишите сегодня!'}">${petSvgOf(c)}${s.n}${s.fz?'❄️':s.today?'':'⏳'}</span>`;
   if(!s||s.n<3)return '';
   return `<span class="fire ${s.today?'':'cold'} ${big?'big':''}" title="${s.today?`Огонёк: ${s.n} дн. подряд`:'Напишите сегодня, чтобы огонёк не погас'}">🔥${s.n}${s.today?'':'⏳'}</span>`;
 }
@@ -961,7 +989,10 @@ async function aiSend(again){
       else{if(!l.includes(a))l.push(a);const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
         for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
           while((i=buf.indexOf('\n'))>=0){const ln=buf.slice(0,i);buf=buf.slice(i+1);if(!ln)continue;let o;try{o=JSON.parse(ln)}catch(e){continue}
-            if(o.d){a.t+=o.d;if(!raf)raf=requestAnimationFrame(paint)}if(o.error)throw new Error(o.error)}}
+            if(o.d){a.t+=o.d;if(!raf)raf=requestAnimationFrame(paint)}if(o.error)throw new Error(o.error)
+            if(o.end&&o.left!=null){const was=S.aiLeft;S.aiLeft={left:o.left,max:o.max};
+              if(o.by==='Claude'&&o.left>0&&o.left<=3)toast(`✦ Claude: осталось ${o.left} из ${o.max} ответов на сегодня`,3500);
+              else if(o.by!=='Claude'&&o.left===0&&(!was||was.left>0))toast(S.me.pro?'Ответы Claude на сегодня закончились — отвечает запасной ИИ':`Ответы Claude на сегодня закончились (${o.max}) — отвечает запасной ИИ. С Pro — в 12 раз больше`,5000)}}}
         if(!a.t)throw new Error('ИИ не ответил')}
       break;
     }catch(e){
@@ -1413,7 +1444,8 @@ async function adminSheet(keep){
     <textarea class="input" id="admann" rows="2" maxlength="300" placeholder="Например: «Сегодня в 22:00 обновление, приложение перезапустится»"></textarea>
     <div class="btns" style="margin-top:8px">${ann?'<button class="gbtn" data-act="adm-annoff">Убрать</button>':''}<button class="gbtn primary" data-act="adm-ann">📣 Отправить всем</button></div>
     <div class="section-t set-sec">✦ Manasenger Pro</div>
-    <div class="pro-code"><input class="input" id="admpro" placeholder="Логин, напр. m1lix" autocomplete="off"><input class="input" id="admprod" type="number" value="30" min="0" style="max-width:78px" title="дней (0 — снять)"><button class="gbtn" data-act="adm-pro">Выдать</button></div>
+    <button class="row adm-reqbtn" data-act="adm-reqs"><span class="adm-ic">💳</span><span class="mid"><span class="nm">Оплаты Kaspi — проверить чеки</span><span class="sub"><span class="lm">${r.proWait?`Ждут проверки: <b id="admReqN">${r.proWait}</b>`:'Новых нет <b id="admReqN"></b>'}</span></span></span><span class="adm-chev">›</span></button>
+    <div class="pro-code" style="margin-top:8px"><input class="input" id="admpro" placeholder="Логин, напр. m1lix" autocomplete="off"><input class="input" id="admprod" type="number" value="30" min="0" style="max-width:78px" title="дней (0 — снять)"><button class="gbtn" data-act="adm-pro">Выдать</button></div>
     <div class="btns" style="margin-top:8px"><button class="gbtn" data-act="adm-codes">🎟 5 промокодов на 30 дней</button></div><div id="admcodes"></div>
     <div class="section-t set-sec">Доступ</div>
     <div class="set-row"><span class="mid"><b>Регистрация новых аккаунтов</b><small>${r.regClosed?'Закрыта — войти могут только те, у кого уже есть аккаунт':'Открыта — любой может создать аккаунт'}</small></span><button class="sw ${r.regClosed?'':'on'}" data-act="adm-reg" role="switch" aria-checked="${!r.regClosed}" aria-label="Регистрация"><i></i></button></div>
@@ -1429,8 +1461,22 @@ function admList(){
   const wk=Date.now()-7*864e5,F={all:()=>true,on:u=>u.online,new:u=>u.created>=wk,ban:u=>u.banned}[S.admF]||(()=>true);
   const sorter={act:(a,b)=>(b.online-a.online)||(b.lastSeen-a.lastSeen),msg:(a,b)=>b.msgs-a.msgs,reg:(a,b)=>(b.created||0)-(a.created||0)}[S.admS];
   const list=r.users.filter(F).sort(sorter);
-  box.innerHTML=list.map(u=>`<button class="row adm-row" data-act="adm-user" data-id="${u.id}" data-q="${esc((u.name+' '+u.username).toLowerCase())}">${avatar(Object.assign({},u,{online:u.online}),'s')}<span class="mid"><span class="top"><span class="nm">${esc(u.name)}${u.admin?' 👑':''}${u.banned?' <b class="adm-ban">ЗАБЛОКИРОВАН</b>':''}</span></span><span class="sub"><span class="lm">@${esc(u.username)} · ${u.online?'<b style="color:var(--good)">в сети</b>':admAgo(u.lastSeen)} · ${u.msgs} сообщ.</span></span></span><span class="adm-chev">›</span></button>`).join('')||'<div class="empty" style="padding:16px">Никого</div>';
+  box.innerHTML=list.map(u=>`<button class="row adm-row" data-act="adm-user" data-id="${u.id}" data-q="${esc((u.name+' '+u.username).toLowerCase())}">${avatar(Object.assign({},u,{online:u.online}),'s')}<span class="mid"><span class="top"><span class="nm">${esc(u.name)}${u.admin?' 👑':''}${u.pro&&!u.admin?' <b class="adm-pro">✦ Pro</b>':''}${u.banned?' <b class="adm-ban">ЗАБЛОКИРОВАН</b>':''}</span></span><span class="sub"><span class="lm">@${esc(u.username)} · ${u.online?'<b style="color:var(--good)">в сети</b>':admAgo(u.lastSeen)} · ${u.msgs} сообщ.</span></span></span><span class="adm-chev">›</span></button>`).join('')||'<div class="empty" style="padding:16px">Никого</div>';
   const q=$('#admq');if(q&&q.value)q.dispatchEvent(new Event('input'));
+}
+/* Kaspi payments: receipts people sent; one tap turns Pro on */
+async function admReqs(){
+  let r;try{r=await api('/api/admin/proreq')}catch(e){toast(e.message);return}
+  const st={wait:['⏳ Ждёт проверки','var(--warn,#ffb14a)'],ok:['✅ Pro выдан','var(--good)'],no:['❌ Отклонено','var(--bad)']};
+  sheet(`<div class="adm-back"><button class="gbtn" data-act="admin-back">‹ Админ-панель</button></div><h2>💳 Оплаты Pro</h2>
+    <p class="hint">Сверьте сумму и время в чеке с переводом в своём Kaspi, потом нажмите «Включить Pro». Ждут: ${r.wait}</p>
+    ${r.list.length?r.list.map(x=>`<div class="adm-req ${x.st}">
+      <img src="${esc(x.img)}" alt="Чек" data-act="zoom" loading="lazy">
+      <div class="mid"><b>${esc(x.name)}</b> <small>@${esc(x.username)}</small>
+        <small>${x.days} дн. · <b>${esc(String(x.price).replace(/\B(?=(\d{3})+(?!\d))/g,' '))} ₸</b> · ${new Date(x.ts).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>
+        <small style="color:${st[x.st][1]}">${st[x.st][0]}${x.st==='no'&&x.why?' — '+esc(x.why):''}</small>
+        ${x.st==='wait'?`<span class="btns" style="margin:6px 0 0;justify-content:flex-start"><button class="gbtn primary" data-act="adm-reqok" data-id="${x.id}">✦ Включить Pro</button><button class="gbtn danger" data-act="adm-reqno" data-id="${x.id}">Отклонить</button></span>`:''}
+      </div></div>`).join(''):'<div class="empty" style="padding:20px">Чеков пока нет</div>'}`);
 }
 /* one account: what we know and what the admin can do */
 function adminUser(id){
@@ -1439,6 +1485,9 @@ function adminUser(id){
     <div class="prof">${avatar(Object.assign({},u,{online:u.online}),'xl')}<h3>${esc(u.name)}${u.admin?' 👑':''}</h3><small>@${esc(u.username)} · ${u.online?'в сети':'был(а) '+admAgo(u.lastSeen)}</small></div>
     <div class="adm-stats">${[[u.msgs,'сообщений'],[u.chats,'чатов'],[u.created?new Date(u.created).toLocaleDateString('ru'):'—','с нами с']].map(([n,l])=>`<div><b>${n}</b><small>${l}</small></div>`).join('')}</div>
     ${u.banned?'<p class="pet-mood" style="color:var(--bad)">⛔ Аккаунт заблокирован</p>':''}
+    <div class="section-t set-sec">✦ Manasenger Pro</div>
+    <p class="pet-mood" style="margin:0 0 8px" id="admProSt">${u.admin?'У администратора Pro всегда':u.pro?'Pro активен до '+proDate(u.proUntil):'Без Pro'}</p>
+    ${u.admin?'':`<div class="adm-pro-btns">${[[7,'7 дней'],[30,'Месяц'],[90,'3 месяца'],[365,'Год']].map(([d,n])=>`<button class="gbtn" data-act="adm-progive" data-id="${u.id}" data-v="${d}">+ ${n}</button>`).join('')}${u.pro?`<button class="gbtn danger" data-act="adm-progive" data-id="${u.id}" data-v="0">Снять Pro</button>`:''}</div>`}
     <div class="adm-acts">
       ${u.id!==S.me.id?`<button class="row" data-act="adm-dm" data-id="${u.id}"><span class="adm-ic">💬</span><span class="mid"><span class="nm">Написать</span><span class="sub"><span class="lm">Открыть личный чат</span></span></span></button>`:''}
       <button class="row" data-act="adm-copy" data-v="@${esc(u.username)}"><span class="adm-ic">📋</span><span class="mid"><span class="nm">Скопировать логин</span><span class="sub"><span class="lm">@${esc(u.username)}</span></span></span></button>
@@ -1574,7 +1623,8 @@ function onWS(m){
     }
     case 'ack':onAck(m);return;
     case 'pong':return;
-    case 'pro':S.pro=m.pro;S.me.pro=m.pro.on||undefined;S.me.proUntil=m.pro.until;if(m.pro.on)toast('✦ Manasenger Pro активен');return;
+    case 'pro':{const was=S.me.pro;S.pro=m.pro;S.me.pro=m.pro.on||undefined;S.me.proUntil=m.pro.until;if(m.pro.on&&!was)toast('✦ Manasenger Pro активен! Спасибо 💜',4000);else if(m.pro.req&&m.pro.req.st==='no')toast('Заявка на Pro отклонена: '+(m.pro.req.why||''),5000);if($('#prob'))proDraw();return}
+    case 'proreq':S.proWait=m.n;if(m.from)toast('💳 Новая оплата Pro от '+m.from+' — проверьте в админ-панели',5000);{const x=$('#admReqN');if(x)x.textContent=m.n||'';}return;
     case 'upd':{const l=S.msgs[m.chat];if(l){const i=l.findIndex(x=>x.id===m.msg.id);if(i>=0)l[i]=m.msg}const c=S.chats[m.chat];if(c&&c.last&&c.last.id===m.msg.id)c.last=m.msg;if(S.cur===m.chat)frameMsgs();frameSide();return}
     case 'read':{const c=S.chats[m.chat];if(!c)return;c.read=c.read||{};c.read[m.user]=m.ts;if(S.cur===m.chat)frameMsgs();return}
     case 'typing':{
@@ -1953,7 +2003,7 @@ function padHeard(uid,label){const u=uid&&S.users[uid];toast(`🔊 ${u?nm(u):'С
 function padSaveOwn(){store.set('padOwn',PAD.own)}
 function padAdd(){const f=document.createElement('input');f.type='file';f.accept='audio/*,.mp3,.m4a,.wav,.ogg,.aac,.opus,.caf';f.onchange=()=>{if(f.files[0])padAddFile(f.files[0])};f.click()}
 async function padAddFile(file){
-  if(PAD.own.length>=40)return toast('Уже 40 своих звуков — удалите ненужные');
+  const padMax=S.me.pro?60:8;if(PAD.own.length>=padMax){if(!S.me.pro){proSheet('Бесплатно — до 8 своих звуков. С Pro — до 60');return}return toast('Уже 60 своих звуков — удалите ненужные')}
   if(file.size>10e6)return toast('Файл слишком большой — до 10 МБ');
   let ab;try{ab=await file.arrayBuffer()}catch(e){return toast('Не удалось прочитать файл')}
   await micCtx();const b=await padDecode(ab.slice(0));
@@ -2436,6 +2486,7 @@ function stopScreen(){
    Either side can stop at any moment; it also stops when the screen sharing or the call ends. */
 function rcTx(d,fast){const ch=fast?CALL&&CALL.dcm:CALL&&CALL.dck;if(ch&&ch.readyState==='open'){try{ch.send(JSON.stringify(d));return true}catch(e){}}return false}
 function rcAsk(){if(!CALL||CALL.rcWait)return;
+  if(!S.me.pro){proSheet('Управление компьютером друга — в Manasenger Pro');return}
   if(!rcTx({k:'ask'})){toast('Управление недоступно: у собеседника старая версия Manasenger');return}
   CALL.rcWait=true;toast('Ждём, пока '+nm(CALL.peer)+' разрешит управление…',4000);renderCall();
   clearTimeout(CALL.rcWaitT);CALL.rcWaitT=setTimeout(()=>{if(CALL&&CALL.rcWait){CALL.rcWait=false;renderCall()}},60e3)}
@@ -2446,6 +2497,8 @@ async function rcMsg(d){
       const D=window.mnDesktop;
       if(!D||!D.rcAsk){rcTx({k:'no',why:'Управление можно дать только из приложения Manasenger для Windows'});return}
       if(!CALL.screen){rcTx({k:'no',why:'Сначала собеседник должен показать экран'});return}
+      /* only someone with Manasenger Pro can take control (the flag comes from the server, it cannot be faked by the other side) */
+      if(!(S.users[CALL.peer&&CALL.peer.id]||CALL.peer||{}).pro){rcTx({k:'no',why:'Управление компьютером друга есть только в Manasenger Pro'});return}
       try{const r=await D.rcAsk(nm(CALL.peer));if(!CALL)return;
         if(r&&r.ok){CALL.rcHost=true;D.onRcEnd&&D.onRcEnd(()=>{if(CALL&&CALL.rcHost){CALL.rcHost=false;rcTx({k:'stop'});renderCall();toast('Управление остановлено')}});rcTx({k:'ok'});renderCall()}
         else rcTx({k:'no',why:r&&r.why||'Отклонено'})}catch(e){rcTx({k:'no',why:'Не получилось включить управление'})}
@@ -2507,7 +2560,7 @@ function renderCall(){
      btn('c-pad','pad','','','Саундпад — смешные звуки')+
      (touch&&CALL.cam?btn('c-flip','flip','','','Сменить камеру'):'')+
      (canShare()?btn('c-screen','screen',CALL.screen?'on':'','',CALL.screen?'Остановить демонстрацию':'Демонстрация экрана'):'')+
-     (st==='active'&&CALL.rs.screen&&CALL.rs.rcOk&&!touch?btn('c-rc','mouse',CALL.rcCtl?'on':CALL.rcWait?'wait':'','',CALL.rcCtl?'Отдать управление обратно':'Запросить управление компьютером'):'')+
+     (st==='active'&&CALL.rs.screen&&CALL.rs.rcOk&&!touch?btn('c-rc','mouse',(CALL.rcCtl?'on':CALL.rcWait?'wait':'')+(S.me.pro?'':' prolk'),'',CALL.rcCtl?'Отдать управление обратно':S.me.pro?'Запросить управление компьютером':'Управление компьютером — Pro'):'')+
      (st==='active'?btn('c-pop','pip','','','Окно поверх других приложений'):'')+
      btn('c-min','min','','','Свернуть')+
      btn('c-end','end','end','','Завершить');
@@ -3308,18 +3361,22 @@ async function applyAppWall(){
   const b=await IDB.get('wall:app'),w=$('.wall');S.appWall=b?blobUrl('app',b):'';
   w.classList.toggle('custom',!!b);w.style.backgroundImage=b?`url("${S.appWall}")`:'';
 }
-const CWALLS={none:'',dusk:'linear-gradient(160deg,#2c3e5c,#1b2433 60%,#3a4f6e)',sky:'linear-gradient(160deg,#5d86b5,#2e4766)',sea:'linear-gradient(160deg,#2e6f86,#17303d)',paper:'linear-gradient(160deg,#c9d6e4,#9fb2c8)'};
+const CWALLS={none:'',dusk:'linear-gradient(160deg,#2c3e5c,#1b2433 60%,#3a4f6e)',sky:'linear-gradient(160deg,#5d86b5,#2e4766)',sea:'linear-gradient(160deg,#2e6f86,#17303d)',paper:'linear-gradient(160deg,#c9d6e4,#9fb2c8)',
+  /* Manasenger Pro: live wallpapers that slowly move */
+  l_aurora:'linear-gradient(130deg,#06202b,#0f5d5a,#22d3a6,#5b3fd6,#0b1a33,#0f5d5a)',l_lava:'linear-gradient(130deg,#2a0a0a,#8a1c12,#ff6a2b,#ffb14a,#5a0f1c,#8a1c12)',
+  l_ocean:'linear-gradient(130deg,#041a33,#0b4a7a,#2e86c1,#5fd6e6,#0b2f55,#0b4a7a)',l_candy:'linear-gradient(130deg,#3b0d5c,#a0307a,#ff7eb6,#7b5cff,#2a1650,#a0307a)'};
+const liveWall=k=>/^l_/.test(k);
 async function applyChatWall(cid){
   const bg=$('#chatbg');if(!bg||S.cur!==cid)return;
   const v=await IDB.get('wall:'+cid);if(S.cur!==cid)return;
   if(v instanceof Blob){bg.style.backgroundImage=`url("${blobUrl('c',v)}")`;bg.className='chat-bg on'}
-  else if(typeof v==='string'&&CWALLS[v]){bg.style.backgroundImage=CWALLS[v];bg.className='chat-bg on'}
+  else if(typeof v==='string'&&CWALLS[v]&&(!liveWall(v)||S.me.pro)){bg.style.backgroundImage=CWALLS[v];bg.className='chat-bg on'+(liveWall(v)?' live':'')}
   else{bg.style.backgroundImage='';bg.className='chat-bg'}
 }
 async function setChatWall(v){if(v==='none')await IDB.del('wall:'+S.cur);else await IDB.set('wall:'+S.cur,v);closeLayer();applyChatWall(S.cur)}
 function chatWallSheet(){
   sheet(`<h2>Обои чата</h2><p class="sub">Видны только тебе, на этом устройстве</p>
-    <div class="walls cw">${Object.entries(CWALLS).map(([k,g])=>`<button data-act="cwall" data-v="${k}" style="${g?`background:${g}`:''}" aria-label="${k}">${k==='none'?'Нет':''}</button>`).join('')}
+    <div class="walls cw">${Object.entries(CWALLS).map(([k,g])=>`<button data-act="cwall" data-v="${k}" class="${liveWall(k)?'live'+(S.me.pro?'':' prolk'):''}" style="${g?`background:${g}`:''}" aria-label="${k}">${k==='none'?'Нет':liveWall(k)?'✦':''}</button>`).join('')}
     <button class="wall-pick" data-act="cwallpick" aria-label="Из галереи">${ic('image')}</button></div>
     <div class="btns"><button class="gbtn" data-act="closemenu">Готово</button></div>`);
 }
@@ -3547,7 +3604,7 @@ document.addEventListener('click',async e=>{
     case 'ed-shape':ED.shape=el.dataset.v;document.querySelectorAll('[data-act="ed-shape"]').forEach(b=>b.classList.toggle('on',b===el));edDraw();break;
     case 'ed-save':edSave();break;
     case 'chatwall':chatWallSheet();break;
-    case 'cwall':setChatWall(el.dataset.v);break;
+    case 'cwall':if(liveWall(el.dataset.v)&&!S.me.pro){proSheet('Живые обои — в Manasenger Pro');break}setChatWall(el.dataset.v);break;
     case 'cwallpick':pickImage(async f=>{try{const b=await toWallBlob(f);await IDB.set('wall:'+S.cur,b);closeLayer();applyChatWall(S.cur);toast('Обои чата установлены')}catch(err){toast(err.message)}});break;
     case 'appwall':pickImage(async f=>{try{const b=await toWallBlob(f);await IDB.set('wall:app',b);await applyAppWall();settingsSheet();toast('Обои установлены')}catch(err){toast(err.message)}});break;
     case 'appwalldel':await IDB.del('wall:app');await applyAppWall();settingsSheet();break;
@@ -3586,9 +3643,16 @@ document.addEventListener('click',async e=>{
       try{const r=await api('/api/transcribe',{chat:S.cur,id});if(m){m.tr=r.tr;delete m.trBusy;frameMsgs()}}catch(err){if(m){delete m.trBusy;frameMsgs()}toast(err.message)}break}
     case 'catchup':closeLayer();catchupSheet();break;
     case 'pro':proSheet();break;
+    case 'proplan':S.proBuy=Object.assign(S.proBuy||{},{days:+el.dataset.v});proDraw();break;
+    case 'procopy':{const v=el.dataset.v.replace(/\s+/g,'');try{await navigator.clipboard.writeText(v);toast('Номер скопирован: '+el.dataset.v)}catch(e){toast(el.dataset.v)}break}
+    case 'procheck':{const f=$('#proFile');if(f)f.click();break}
+    case 'prosend':{const B=S.proBuy||{};if(!B.img||B.busy)break;B.busy=true;proDraw();
+      try{S.pro=await api('/api/pro/receipt',{days:B.days,img:B.img});S.proBuy={days:B.days};toast('✅ Чек отправлен — Pro включится после проверки')}catch(err){B.busy=false;toast(err.message)}proDraw();break}
+    case 'proring':{const on=store.get('proRing','on')==='off';store.set('proRing',on?'on':'off');proDraw();renderSide();break}
+    case 'proemo':{try{const r=await api('/api/profile',{emo:el.dataset.v});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],r.me);if(!el.dataset.v)delete S.me.emo;proDraw();renderSide();toast(el.dataset.v?'Статус '+el.dataset.v+' установлен':'Статус убран')}catch(err){toast(err.message)}break}
     case 'proredeem':{const v=(($('#procode')||{}).value||'').trim();if(!v)break;try{S.pro=await api('/api/pro/redeem',{code:v});S.me.pro=S.pro.on||undefined;toast('🎉 Manasenger Pro включён');proSheet()}catch(err){toast(err.message)}break}
     case 'propay':if(S.pro&&S.pro.pay)window.open(S.pro.pay,'_blank','noopener');break;
-    case 'proghost':{try{S.pro=await api('/api/pro/ghost',{on:!S.pro.ghost});S.me.ghost=S.pro.ghost;toast(S.pro.ghost?'👻 Невидимка включена':'Невидимка выключена');proSheet()}catch(err){toast(err.message)}break}
+    case 'proghost':{try{S.pro=Object.assign(S.pro,await api('/api/pro/ghost',{on:!S.pro.ghost}));S.me.ghost=S.pro.ghost;toast(S.pro.ghost?'👻 Невидимка включена':'Невидимка выключена');proDraw()}catch(err){toast(err.message)}break}
     case 'mm-star':wsSend({t:'star',chat:S.cur,id});closeLayer();break;
     case 'mm-fwd':forwardSheet(id);break;
     case 'mm-saved':{const to=selfId();closeLayer();if(to&&wsSend({t:'fwd',chat:S.cur,id,to}))toast('Сохранено в Избранное ⭐');break}
@@ -3696,6 +3760,11 @@ document.addEventListener('click',async e=>{
     case 'admin':adminSheet();break;
     case 'adm-pro':{const n=(($('#admpro')||{}).value||'').trim().toLowerCase().replace(/^@/,''),d=+(($('#admprod')||{}).value||30);const x=(S.adm&&S.adm.users||[]).find(v=>v.username===n);
       if(!x){toast('Нет пользователя @'+n);break}try{const r=await api('/api/admin/pro',{userId:x.id,days:d});toast(d>0?'Pro выдан @'+n+' до '+new Date(r.until).toLocaleDateString('ru-RU'):'Pro снят')}catch(err){toast(err.message)}break}
+    case 'adm-progive':{const uid=el.dataset.id,d=+el.dataset.v;try{const r=await api('/api/admin/pro',{userId:uid,days:d});const x=S.adm&&S.adm.users.find(v=>v.id===uid);
+      if(x){x.pro=d>0;x.proUntil=r.until||0}toast(d>0?'✦ Pro выдан до '+new Date(r.until).toLocaleDateString('ru-RU'):'Pro снят');adminUser(uid)}catch(err){toast(err.message)}break}
+    case 'adm-reqs':admReqs();break;
+    case 'adm-reqok':case 'adm-reqno':{const ok=a==='adm-reqok';let why='';if(!ok){const w=prompt('Причина отказа (её увидит человек):','Перевод не найден');if(w===null)break;why=w}
+      try{await api('/api/admin/proreq',{id,ok,why});toast(ok?'✦ Pro включён':'Заявка отклонена');admReqs()}catch(err){toast(err.message)}break}
     case 'adm-codes':{try{const r=await api('/api/admin/procodes',{n:5,days:30});const b=$('#admcodes');if(b)b.innerHTML=`<pre class="ai-code"><code>${r.codes.map(esc).join('\n')}</code></pre>`;try{await navigator.clipboard.writeText(r.codes.join('\n'));toast('Коды скопированы')}catch(e){}}catch(err){toast(err.message)}break}
     case 'adm-q':break;
     case 'adm-ban':{const uid=el.dataset.id,on=el.dataset.on==='1';if(on&&!el.dataset.sure){el.dataset.sure=1;const n=el.querySelector('.nm');if(n)n.textContent='Точно заблокировать?';else el.textContent='Точно?';return}
@@ -3739,6 +3808,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('change',async e=>{
   if(e.target.id==='aifile'){aiFile(e.target.files[0]);e.target.value='';return}
+  if(e.target.id==='proFile'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';try{S.proBuy=Object.assign(S.proBuy||{},{img:await shrink(f,1800,.85)});proDraw()}catch(err){toast(err.message)}return}
   if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';if(/^video\//.test(f.type)){sendVideoFile(f);return}try{const d=await (S.me.pro?shrink(f,2560,.9):shrink(f));sendMsg(d)}catch(err){toast(err.message)}}
 });
 /* paste a picture straight into the message box */

@@ -1344,3 +1344,37 @@ html.kb .todown{bottom:78px}
 .cbtn.wait{animation:pulse 1.2s infinite}
 #rv.rc-on{cursor:default;touch-action:none}
 .call.idle .tag-rc{opacity:1!important}
+
+.pet-hero .pet-prev{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:3;pointer-events:none;font-size:11.5px;font-weight:700;color:#fff;background:rgba(10,16,30,.55);padding:3px 10px;border-radius:999px;white-space:nowrap}
+.cbtn.prolk::before{content:"✦";position:absolute;top:-2px;right:-2px;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font-size:10px;color:#fff;background:linear-gradient(135deg,#7b5cff,#2f8cff);z-index:2}
+/* Manasenger Pro looks */
+.ava.pro-ring::before{content:"";position:absolute;inset:-4px;border-radius:50%;z-index:1;pointer-events:none;-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.6px),#000 calc(100% - 2.4px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.6px),#000 calc(100% - 2.4px));background:conic-gradient(from var(--pa,0deg),#7b5cff,#2f8cff,#22d3a6,#ffd04a,#ff5d9e,#7b5cff);animation:proSpin 4s linear infinite}
+@property --pa{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes proSpin{to{--pa:360deg}}
+.ava .emo{position:absolute;z-index:2;right:-4px;bottom:-3px;font-style:normal;font-size:.42em;line-height:1;background:rgba(14,20,36,.85);border-radius:999px;padding:2px 3px;pointer-events:none}
+.ava.s .emo{font-size:.5em}.ava.l .emo,.ava.xl .emo{font-size:.3em;right:2px;bottom:2px}
+.ava .emo~.dot,.ava .dot:has(~.emo){display:none}
+.chat-bg.live{background-size:400% 400%!important;animation:liveWall 22s ease-in-out infinite}
+.walls .live{background-size:400% 400%!important;animation:liveWall 10s ease-in-out infinite;position:relative;color:#fff;font-weight:800}
+.walls .live.prolk{opacity:.75}
+@keyframes liveWall{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@media (prefers-reduced-motion:reduce){.ava.pro-ring::before,.chat-bg.live{animation:none}}
+/* Pro purchase */
+.pro-plans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 10px}
+.pro-plan{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px;border-radius:16px;background:rgba(255,255,255,.06);border:2px solid transparent;color:inherit}
+.pro-plan b{font-size:14px}.pro-plan span{font-size:13px;color:var(--fg2)}
+.pro-plan.on{border-color:#7b5cff;background:rgba(123,92,255,.16)}
+.pro-plan i{position:absolute;top:-8px;right:6px;font-style:normal;font-size:10.5px;font-weight:800;color:#fff;background:linear-gradient(135deg,#ff5d9e,#7b5cff);padding:1px 7px;border-radius:999px}
+.pro-steps{margin:0;padding:0 0 0 22px;display:flex;flex-direction:column;gap:12px}
+.pro-steps li b{display:block;font-size:14px}.pro-steps small{display:block;color:var(--fg3);font-size:12.5px;margin-top:3px}
+.pro-kaspi{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:8px 8px 8px 14px;border-radius:14px;background:rgba(242,55,55,.12);border:1px solid rgba(242,55,55,.35)}
+.pro-kaspi span{font-weight:800;font-size:16px;letter-spacing:.3px}
+.pro-check{display:flex;align-items:center;gap:10px;margin-top:6px}.pro-check img{width:64px;height:84px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,.2)}
+.pro-wait{padding:10px 12px;border-radius:14px;background:rgba(255,177,74,.12);border:1px solid rgba(255,177,74,.35);margin-bottom:10px}.pro-wait.no{background:rgba(255,93,107,.1);border-color:rgba(255,93,107,.35)}
+.pro-wait b{display:block}.pro-wait small{display:block;color:var(--fg2);font-size:12.5px;margin-top:3px}
+.pro-buy[disabled]{opacity:.5}
+.pro-emo{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:190px}.pro-emo button{width:32px;height:32px;border-radius:10px;background:rgba(255,255,255,.07);font-size:17px;border:2px solid transparent;color:var(--fg2)}.pro-emo button.on{border-color:#7b5cff}
+.adm-pro{font-size:10.5px;color:#fff;background:linear-gradient(135deg,#7b5cff,#2f8cff);padding:1px 6px;border-radius:999px}
+.adm-pro-btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.adm-req{display:flex;gap:12px;padding:10px;border-radius:16px;background:rgba(255,255,255,.05);margin-bottom:8px}.adm-req img{width:78px;height:104px;object-fit:cover;border-radius:10px;flex:none;cursor:zoom-in}
+.adm-req .mid{display:flex;flex-direction:column;gap:2px;min-width:0}.adm-req small{color:var(--fg2);font-size:12.5px}.adm-req.ok,.adm-req.no{opacity:.7}

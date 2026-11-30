@@ -97,7 +97,11 @@ const FX={
   notes:{n:'Музыка',svg:c=>[[36,90],[166,70],[156,150]].map(([x,y],i)=>`<g class="fly" style="animation-delay:${i*.7}s"><path d="M${x} ${y}v-16l12-3v16" fill="none" stroke="${dk(c.body,.35)}" stroke-width="2.6"/><ellipse cx="${x-3}" cy="${y}" rx="4" ry="3" fill="${dk(c.body,.35)}"/><ellipse cx="${x+9}" cy="${y-3}" rx="4" ry="3" fill="${dk(c.body,.35)}"/></g>`).join('')},
   snow:{n:'Снег',need:7,svg:()=>Array.from({length:12},(_,i)=>`<g class="fall" style="animation-delay:${(i*.37%2.6).toFixed(2)}s;animation-duration:${(2.6+i%4*.5).toFixed(1)}s"><circle cx="${14+i*15.5}" cy="${(i*37)%60}" r="${1.6+i%3}" fill="#fff" opacity=".9"/></g>`).join('')},
   aura:{n:'Аура',need:14,back:1,svg:(c,id)=>`<circle cx="100" cy="114" r="94" fill="url(#${id}g)" class="pet-aura"/>`},
-  rainbow:{n:'Радуга',need:30,back:1,svg:()=>['#ff5d6b','#ffb14a','#ffe066','#5fd6a5','#6fb6ff','#a487ff'].map((f,i)=>`<path d="M${14+i*6} 150a${86-i*6} ${86-i*6} 0 0 1 ${172-i*12} 0" fill="none" stroke="${f}" stroke-width="6" opacity=".55"/>`).join('')}
+  rainbow:{n:'Радуга',need:30,back:1,svg:()=>['#ff5d6b','#ffb14a','#ffe066','#5fd6a5','#6fb6ff','#a487ff'].map((f,i)=>`<path d="M${14+i*6} 150a${86-i*6} ${86-i*6} 0 0 1 ${172-i*12} 0" fill="none" stroke="${f}" stroke-width="6" opacity=".55"/>`).join('')},
+  /* Manasenger Pro */
+  fireworks:{n:'Салют',pro:1,svg:()=>[[46,54,'#ffd04a'],[156,44,'#ff5d9e'],[164,128,'#5bd1ff']].map(([x,y,f],i)=>`<g style="animation-delay:${i*.6}s">${Array.from({length:8},(_,k)=>{const a=k/8*Math.PI*2;return `<path d="M${x} ${y}l${(Math.cos(a)*16).toFixed(1)} ${(Math.sin(a)*16).toFixed(1)}" stroke="${f}" stroke-width="3" stroke-linecap="round"/>`}).join('')}<circle cx="${x}" cy="${y}" r="3" fill="#fff"/></g>`).join('')},
+  galaxy:{n:'Галактика',pro:1,back:1,svg:c=>`<ellipse cx="100" cy="120" rx="92" ry="30" fill="none" stroke="${c.flame[0]}" stroke-width="3" stroke-dasharray="2 7" opacity=".8" transform="rotate(-12 100 120)"/><ellipse cx="100" cy="120" rx="76" ry="22" fill="none" stroke="#9d8cff" stroke-width="2.4" stroke-dasharray="1 6" opacity=".8" transform="rotate(-12 100 120)"/>`},
+  orbit:{n:'Орбита',pro:1,svg:c=>[[24,112,c.flame[0]],[176,98,'#5bd1ff'],[100,26,'#ff5d9e']].map(([x,y,f],i)=>`<g style="animation-delay:${i*.5}s"><circle cx="${x}" cy="${y}" r="9" fill="${f}" opacity=".35"/><circle cx="${x}" cy="${y}" r="5" fill="${f}"/></g>`).join('')}
 };
 
 let uid=0;
