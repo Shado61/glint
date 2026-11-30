@@ -95,7 +95,7 @@ function proDraw(why){
   const B=S.proBuy=S.proBuy||{};if(!B.days||!(P.plans||[]).some(x=>x.d===B.days))B.days=(P.plans&&P.plans[0]||{}).d;
   const plan=(P.plans||[]).find(x=>x.d===B.days)||{},R=P.req;
   const wait=R&&R.st==='wait',no=R&&R.st==='no'&&Date.now()-R.ts<7*864e5;
-  const buy=P.admin?'':`<div class="section-t set-sec">💳 ${P.on?'Продлить':'Купить'} через Kaspi</div>
+  const buy=`<div class="section-t set-sec">💳 ${P.on?'Продлить':'Купить'} через Kaspi</div>${P.admin?'<p class="hint">🧪 Режим проверки: у вас и так Pro навсегда, но вы можете пройти покупку целиком — заявка с чеком придёт вам же в админ-панель («Оплаты Kaspi»).</p>':''}
     ${wait?`<div class="pro-wait"><b>⏳ Чек на проверке</b><small>Отправлен ${new Date(R.ts).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})} · ${R.days} дн. · ${esc(String(R.price))} ₸. Как только администратор проверит перевод, Pro включится сам — придёт уведомление.</small></div>`:''}
     ${no?`<div class="pro-wait no"><b>Заявка отклонена</b><small>${esc(R.why||'Оплата не найдена')}. Если это ошибка — отправьте чек ещё раз или напишите администратору.</small></div>`:''}
     <div class="pro-plans">${(P.plans||[]).map(x=>`<button class="pro-plan ${x.d===B.days?'on':''}" data-act="proplan" data-v="${x.d}"><b>${esc(x.n||x.d+' дн.')}</b><span>${esc(x.t)}</span>${x.d>=90?`<i>−${Math.round((1-x.p/(P.plans[0].p*x.d/P.plans[0].d))*100)}%</i>`:''}</button>`).join('')}</div>
@@ -121,6 +121,166 @@ function proDraw(why){
     <div class="section-t set-sec">Промокод</div>
     <div class="map-find pro-code"><input class="input" id="procode" placeholder="Промокод PRO-…" autocomplete="off" autocapitalize="characters"><button class="gbtn" data-act="proredeem">Активировать</button></div>`;
 }
+/* ================= «Игры с друзьями» (Manasenger Pro): Уно, Дурак, Бункер =================
+   The server checks every move; here — the 3D table (games3d.js, loaded on demand) and the buttons over it. */
+const GAME_INFO={
+  uno:{e:'🎴',n:'Уно',p:'2–10 игроков',d:'Кладите карту того же цвета, числа или символа. «Пропуск», «Разворот», «+2», «Выбор цвета» и «+4» с правом оспорить. Осталась одна карта — жмите «УНО!», иначе поймают и дадут +2. Играем до 500 очков.'},
+  durak:{e:'🃏',n:'Дурак подкидной',p:'2–6 игроков',d:'36 карт, по 6 на руки, козырь — нижняя карта колоды. Первым ходит тот, у кого младший козырь. Подкидывать могут все, кроме отбивающегося, — только карты тех достоинств, что уже на столе. Остался с картами последним — дурак.'},
+  bunker:{e:'☢️',n:'Бункер',p:'4–16 игроков',d:'Катастрофа, а в бункере мест только на половину. У каждого — тайная анкета: профессия, биология, здоровье, хобби, багаж, факты, фобия и особое условие. Каждый раунд открываете по карте, спорите и голосуете, кто не попадёт в бункер.'},
+};
+let G3=null,G3L=null;
+function g3Load(){if(window.GAMES3D)return Promise.resolve();if(G3L)return G3L;
+  G3L=import('/games3d.js?v='+((/[?&]v=([\w-]+)/.exec((document.querySelector('script[src*="app.js"]')||{}).src||'')||[])[1]||'1')).catch(e=>{G3L=null;reportErr(e,'games3d');throw e});return G3L}
+function gamesSheet(){
+  const v=S.game;
+  sheet(`<h2>🎮 Игры с друзьями</h2>
+    ${v?`<button class="row g-back" data-act="gshow"><span class="adm-ic">${GAME_INFO[v.kind].e}</span><span class="mid"><span class="nm">Вернуться в игру «${esc(v.name)}»</span><span class="sub"><span class="lm">Комната ${esc(v.id)} · ${v.players.length} игр.</span></span></span><span class="adm-chev">›</span></button>`:''}
+    <p class="hint">${S.me.pro?'Создайте комнату и позовите друзей — им Pro не нужен, присоединиться может любой.':'Создавать комнаты можно с ✦ Manasenger Pro. Присоединиться к игре друга можно бесплатно — по приглашению или коду.'}</p>
+    <div class="g-list">${Object.entries(GAME_INFO).map(([k,g])=>`<div class="g-card gk-${k}"><div class="g-ico">${g.e}</div><div class="mid"><b>${g.n}</b><small>${g.p}</small><p>${g.d}</p></div>
+      <button class="gbtn primary" data-act="gnew" data-v="${k}">${S.me.pro?'Создать':'✦ Создать'}</button></div>`).join('')}</div>
+    <div class="section-t set-sec">Войти по коду</div>
+    <div class="map-find pro-code"><input class="input" id="gcode" placeholder="Код комнаты, напр. K7P2Q" autocomplete="off" autocapitalize="characters" maxlength="5"><button class="gbtn" data-act="gjoin">Войти</button></div>`);
+}
+function gameSet(v,why){
+  const was=S.game;S.game=v||null;
+  if(!v){S.gsel=null;gameClose(true);if(why&&was)toast(why);gamePill();return}
+  if(was&&was.id!==v.id)S.gsel=null;
+  if($('#gameScr')&&!$('#gameScr').hidden)gameDraw();else gamePill();
+}
+function gamePill(){let p=$('#gamePill');const v=S.game;
+  if(!v||($('#gameScr')&&!$('#gameScr').hidden)){if(p)p.remove();return}
+  if(!p){p=document.createElement('button');p.id='gamePill';p.className='game-pill glass pill';p.dataset.act='gshow';document.body.appendChild(p)}
+  const g=v.g,myTurn=g&&((v.kind==='uno'&&g.cur===S.me.id&&!g.roundWin)||(v.kind==='durak'&&(g.def===S.me.id||(g.att===S.me.id&&!g.table.length))));
+  p.innerHTML=`<span>${GAME_INFO[v.kind].e}</span><b>${esc(v.name)}</b>${myTurn?'<i>ваш ход</i>':v.st==='lobby'?'<i>ждём</i>':''}`;p.classList.toggle('hot',!!myTurn);
+}
+async function gameOpen(v){
+  if(v)S.game=v;if(!S.game)return;closeLayer();
+  let scr=$('#gameScr');
+  if(!scr){scr=document.createElement('div');scr.id='gameScr';scr.className='gscr';scr.innerHTML='<div class="g3d" id="g3d"></div><div class="ghud" id="ghud"></div>';document.body.appendChild(scr)}
+  scr.hidden=false;document.body.classList.add('in-game');gamePill();gameDraw();
+  if(!G3&&!isLite()){try{await g3Load();if(!G3&&$('#g3d')&&window.GAMES3D){G3=window.GAMES3D.mount($('#g3d'),{
+      onPick:gamePick,playable:gamePlayable,selected:null,
+      seatActive:(v,id)=>{const g=v.g||{};return v.kind==='uno'?g.cur===id:v.kind==='durak'?(g.def===id||g.att===id):false},
+      seatTag:(v,id)=>{const g=v.g||{};if(v.kind==='uno'){return (g.uno&&g.uno[id]&&g.counts&&g.counts[id]===1?'<em>УНО!</em>':'')+(g.score?`<small>${g.score[id]||0} оч.</small>`:'')}
+        if(v.kind==='durak'){return g.def===id?'<em>отбивается</em>':g.att===id?'<em>ходит</em>':(g.out||[]).includes(id)?'<em>вышел</em>':''}return ''},
+      alarm:()=>S.game&&S.game.g&&S.game.g.phase==='vote'});
+    G3.opts=1;gameDraw()}}catch(e){gameDraw()}}
+}
+function gameClose(destroy){const scr=$('#gameScr');if(!scr)return;
+  if(destroy){if(G3){G3.destroy();G3=null}scr.remove()}else scr.hidden=true;document.body.classList.remove('in-game');gamePill()}
+const gAct=async(a,extra)=>{const v=S.game;if(!v)return;try{gameSet(await api('/api/game/act',Object.assign({id:v.id,a},extra||{})))}catch(e){toast(e.message)}};
+const gName=id=>{const p=S.game&&S.game.players.find(x=>x.id===id);return p?p.name:(S.users[id]||{}).name||'Игрок'};
+const UNO_RU={r:'красный',y:'жёлтый',g:'зелёный',b:'синий'},UNO_HEX={r:'#e8383d',y:'#f5c518',g:'#22b06a',b:'#1f7ae0'};
+function gamePlayable(v){const g=v.g;if(!g||!g.hand)return [];
+  if(v.kind==='uno'){if(g.cur!==S.me.id||g.pend||g.needColor||g.roundWin)return [];return g.hand.filter(c=>(c.c==='w'||c.c===g.color||c.v===g.top.v)&&(!g.drew||g.drew===c.id)).map(c=>c.id)}
+  if(v.kind==='durak'){const me=S.me.id;if(g.def===me){if(g.took)return [];const open=g.table.filter(x=>!x.d);const bt=(a,d)=>(d.s===a.s&&d.r>a.r)||(d.s===g.trump&&a.s!==g.trump);
+      return g.hand.filter(c=>open.some(x=>bt(x.a,c))).map(c=>c.id)}
+    if(!g.table.length)return g.att===me?g.hand.map(c=>c.id):[];const ranks=new Set(g.table.flatMap(x=>[x.a.r].concat(x.d?[x.d.r]:[])));
+    if(g.table.length>=g.limit)return [];return g.hand.filter(c=>ranks.has(c.r)).map(c=>c.id)}
+  return []}
+function gamePick(p){const v=S.game;if(!v||!v.g)return;const g=v.g;
+  if(p.kind==='deck'){if(v.kind==='uno'&&g.cur===S.me.id&&!g.drew&&!g.pend)gAct('draw');return}
+  if(p.kind==='slot'){if(v.kind==='durak'&&g.def===S.me.id){S.gslot=p.i;toast('Выбрана карта для отбоя — теперь нажмите свою карту',1800)}return}
+  if(p.kind==='hand')gameCard(p.id);
+}
+function gameCard(id){const v=S.game,g=v&&v.g;if(!g)return;const c=(g.hand||[]).find(x=>x.id===id);if(!c)return;
+  if(v.kind==='uno'){
+    if(g.cur!==S.me.id)return toast('Сейчас ход: '+gName(g.cur),1500);
+    if(!gamePlayable(v).includes(id))return toast('Эту карту сейчас положить нельзя',1500);
+    if(c.c==='w'){S.gwild=id;gameDraw();return}
+    gAct('play',{card:id});return}
+  if(v.kind==='durak'){
+    if(g.def===S.me.id){const on=S.gslot!=null&&g.table[S.gslot]&&!g.table[S.gslot].d?S.gslot:-1;S.gslot=null;gAct('defend',{card:id,on})}
+    else gAct('attack',{card:id})}
+}
+function gTop(v){return `<div class="g-top"><button class="gbtn ic" data-act="ghide" aria-label="Свернуть">${ic('back')}</button>
+  <span class="g-title"><b>${GAME_INFO[v.kind].e} ${esc(v.name)}</b><small>Комната ${esc(v.id)} · ${v.players.length} игр.</small></span>
+  <button class="gbtn ic" data-act="gmenu" aria-label="Меню">⋯</button></div>`}
+function gLog(v){const l=(v.log||[]).slice(-3);return l.length?`<div class="g-log">${l.map(x=>`<span>${esc(x.t)}</span>`).join('')}</div>`:''}
+function gameDraw(){
+  const v=S.game,hud=$('#ghud');if(!v||!hud)return;
+  if(G3)G3.set(v);
+  const me=S.me.id,host=v.host===me,g=v.g;let body='';
+  if(v.st==='lobby'){
+    body=`<div class="g-panel g-lobby"><h3>${GAME_INFO[v.kind].e} ${esc(v.name)}</h3><p class="hint">${GAME_INFO[v.kind].d}</p>
+      <div class="g-code" data-act="adm-copy" data-v="${esc(v.id)}"><small>Код комнаты</small><b>${esc(v.id)}</b><span>нажмите, чтобы скопировать</span></div>
+      <div class="g-players">${v.players.map(p=>`<div class="g-pl">${avatar(S.users[p.id]||p,'s')}<b>${esc(p.name)}</b>${p.id===v.host?'<i>👑 хозяин</i>':''}${host&&p.id!==me?`<button class="gbtn ic" data-act="gkick" data-id="${p.id}" aria-label="Убрать">${ic('x')}</button>`:''}</div>`).join('')}
+        ${v.players.length<v.max?`<button class="g-pl g-add" data-act="ginv">＋ Пригласить друзей</button>`:''}</div>
+      ${host?`<button class="gbtn primary g-start" data-act="gstart" ${v.players.length<v.min?'disabled':''}>${v.players.length<v.min?`Нужно минимум ${v.min} игрока`:'▶ Начать игру'}</button>`:'<p class="hint" style="text-align:center">Ждём, пока хозяин начнёт игру…</p>'}
+    </div>`;
+  }else if(v.kind==='uno')body=gUno(v,g);
+  else if(v.kind==='durak')body=gDurak(v,g);
+  else body=gBunker(v,g);
+  hud.className='ghud k-'+v.kind+' st-'+v.st+(G3?'':' flat');
+  hud.innerHTML=gTop(v)+body+(v.kind!=='bunker'?gLog(v):'');
+  gamePill();
+}
+function gHandFlat(v){/* without 3D (lite mode, old phone): the hand as buttons */
+  const g=v.g;if(G3||!g||!g.hand)return '';const ok=new Set(gamePlayable(v));
+  const lbl=c=>v.kind==='uno'?({s:'⊘',r:'⇄',d2:'+2',w:'🌈',w4:'+4'}[c.v]||c.v):(({11:'В',12:'Д',13:'К',14:'Т'}[c.r]||c.r)+({s:'♠',c:'♣',d:'♦',h:'♥'}[c.s]));
+  const col=c=>v.kind==='uno'?(UNO_HEX[c.c]||'#1b1e2b'):(c.s==='d'||c.s==='h'?'#d42a3a':'#1c1f2a');
+  return `<div class="g-flat">${g.hand.map(c=>`<button class="g-fc ${ok.has(c.id)?'ok':''} ${v.kind}" style="--c:${col(c)}" data-act="gcard" data-id="${c.id}">${lbl(c)}</button>`).join('')}</div>`}
+function gUno(v,g){
+  const me=S.me.id,my=g.cur===me,top=g.top||{};let st='',acts='';
+  if(g.roundWin){const wn=g.roundWin.uid;
+    return `<div class="g-panel g-end"><h3>${v.st==='end'?'👑 Победа':'🏆 Раунд '+g.round}</h3><p><b>${esc(gName(wn))}</b> ${v.st==='end'?'набирает '+g.score[wn]+' очков и выигрывает игру!':'выигрывает раунд: +'+g.roundWin.pts+' очков'}</p>
+      <div class="g-score">${g.order.slice().sort((a,b)=>(g.score[b]||0)-(g.score[a]||0)).map(p=>`<div><span>${esc(gName(p))}</span><b>${g.score[p]||0}</b></div>`).join('')}</div><p class="hint">Играем до ${g.goal} очков</p>
+      ${v.st==='end'?(v.host===me?'<button class="gbtn primary" data-act="gagain">Новая партия</button>':''):(v.host===me?'<button class="gbtn primary" data-act="gact" data-v="next">Следующий раунд</button>':'<p class="hint">Ждём хозяина комнаты…</p>')}</div>`}
+  if(g.needColor)st=g.needColor===me?'Выберите цвет для первой карты':`${esc(gName(g.needColor))} выбирает цвет`;
+  else if(g.pend&&g.pend.to===me)st=`${esc(gName(g.pend.from))} положил(а) «+4». Принять или оспорить?`;
+  else st=my?(g.drew?'Сыграйте взятую карту или пасуйте':'Ваш ход'):`Ходит ${esc(gName(g.cur))}`;
+  if(g.needColor===me||S.gwild)acts=`<div class="g-colors">${['r','y','g','b'].map(c=>`<button style="--c:${UNO_HEX[c]}" data-act="gcolor" data-v="${c}">${UNO_RU[c]}</button>`).join('')}${S.gwild?'<button class="gbtn" data-act="gwildx">Отмена</button>':''}</div>`;
+  else if(g.pend&&g.pend.to===me)acts=`<button class="gbtn primary" data-act="gact" data-v="accept">Принять +4</button><button class="gbtn" data-act="gact" data-v="challenge">⚖️ Оспорить</button>`;
+  else{if(my&&!g.drew)acts+=`<button class="gbtn" data-act="gact" data-v="draw">Взять карту</button>`;if(my&&g.drew)acts+=`<button class="gbtn" data-act="gact" data-v="pass">Пас</button>`}
+  if(g.hand&&g.hand.length<=2&&!g.uno[me])acts+=`<button class="gbtn g-uno" data-act="gact" data-v="uno">УНО!</button>`;
+  if(g.catch&&g.catch!==me)acts+=`<button class="gbtn danger" data-act="gcatch" data-id="${g.catch}">🫵 Поймать ${esc(gName(g.catch))}!</button>`;
+  return `<div class="g-status ${my?'my':''}"><span class="g-chip" style="--c:${UNO_HEX[g.color]||'#888'}">${g.color?UNO_RU[g.color]:'цвет?'}</span><b>${st}</b><small>${g.dir>0?'↻':'↺'} · колода ${g.deck} · раунд ${g.round}</small></div>
+    <div class="g-acts">${acts}</div>${gHandFlat(v)}`}
+function gDurak(v,g){
+  const me=S.me.id,S2={s:'♠',c:'♣',d:'♦',h:'♥'};let st='',acts='';
+  if(v.st==='end')return `<div class="g-panel g-end"><h3>🃏 Конец партии</h3><p>${g.loser?(g.loser===me?'<b>Вы — дурак!</b> В следующий раз повезёт 🙂':`<b>${esc(gName(g.loser))}</b> — дурак!`):'Ничья'}</p>
+    <div class="g-score">${(g.out||[]).map((p,i)=>`<div><span>${i+1}. ${esc(gName(p))}</span><b>вышел</b></div>`).join('')}</div>${v.host===me?'<button class="gbtn primary" data-act="gagain">Новая партия</button>':''}</div>`;
+  const out=(g.out||[]).includes(me),open=g.table.filter(x=>!x.d).length;
+  if(out)st='Вы вышли из игры 🎉 Смотрите, кто останется дураком';
+  else if(g.def===me)st=g.took?'Вы берёте — ждём, что ещё подкинут':open?`Отбивайтесь: ${open} ${open===1?'карта':'карты'}. Нажмите карту на столе, потом свою`:'Всё отбито';
+  else if(!g.table.length)st=g.att===me?'Ваш ход — положите карту':`Ходит ${esc(gName(g.att))}, отбивается ${esc(gName(g.def))}`;
+  else st=g.took?`${esc(gName(g.def))} берёт — можно подкинуть`:open?`${esc(gName(g.def))} отбивается…`:'Можно подкинуть или сказать «Бито»';
+  if(!out){if(g.def===me&&!g.took&&open)acts+=`<button class="gbtn danger" data-act="gact" data-v="take">Беру</button>`;
+    if(g.def!==me&&g.table.length&&(g.took||!open)&&!g.passed.includes(me))acts+=`<button class="gbtn primary" data-act="gact" data-v="pass">${g.took?'Пас':'Бито'}</button>`}
+  return `<div class="g-status ${(g.def===me||(g.att===me&&!g.table.length))&&!out?'my':''}"><span class="g-chip trump ${g.trump==='d'||g.trump==='h'?'red':''}">Козырь ${S2[g.trump]}</span><b>${st}</b><small>колода ${g.deck} · бито ${g.bito} · на столе до ${g.limit}</small></div>
+    <div class="g-acts">${acts}</div>${gHandFlat(v)}${!G3?`<div class="g-flat-table">${g.table.map((x,i)=>`<span>${({11:'В',12:'Д',13:'К',14:'Т'}[x.a.r]||x.a.r)}${S2[x.a.s]}${x.d?' / '+(({11:'В',12:'Д',13:'К',14:'Т'}[x.d.r]||x.d.r)+S2[x.d.s]):''}</span>`).join('')}</div>`:''}`}
+function gBunker(v,g){
+  const me=S.me.id,host=v.host===me,mine=g.people.find(p=>p.id===me),alive=mine&&mine.alive;
+  const phase={reveal:'Открываем карты',talk:'Обсуждение',vote:'Голосование',end:'Итог'}[g.phase];
+  let head=`<div class="bk-cat"><small>☢️ Катастрофа</small><b>${esc(g.cat.n)}</b><p>${esc(g.cat.d)}</p>
+    <div class="bk-info"><span>🏠 ${esc(g.bunker.size)}</span><span>⏳ ${esc(g.bunker.stay)}</span><span>🥫 еда ${esc(g.bunker.food)}</span><span>🛏 мест: ${g.seats} из ${v.players.length}</span></div>
+    <div class="bk-rooms">${g.bunker.rooms.map(x=>`<span>${esc(x)}</span>`).join('')}</div></div>
+    <div class="bk-phase ${g.phase}"><b>${g.phase==='end'?'🛡 Игра окончена':`Раунд ${g.round} · ${phase}`}</b><small>${g.phase==='vote'?`Выбывает: ${g.kicksNow}${g.revote?' · переголосование':''} · проголосовали ${g.votes||0}`:g.phase==='end'?'':g.kicksNow?`После обсуждения — голосование (выбывает ${g.kicksNow})`:g.round===1?'В первом раунде без голосования':''}</small>
+    ${host&&(g.phase==='talk'||g.phase==='reveal')?`<button class="gbtn primary" data-act="gact" data-v="next">${g.phase==='reveal'?'Дальше (не ждать)':g.kicksNow||g.roundsLeft===0?'🗳 К голосованию':'Следующий раунд'}</button>`:''}
+    ${host&&g.phase==='vote'?'<button class="gbtn" data-act="gact" data-v="endvote">Подвести итог</button>':''}</div>`;
+  let my='';
+  if(mine){const can=g.phase==='reveal'&&alive&&!mine.done;
+    my=`<div class="bk-me"><h4>Моя анкета ${alive?'':'<i>— вы не в бункере</i>'}</h4><div class="bk-cards">${g.cats.map(c=>{const o=mine.opened.includes(c),ok=can&&!o&&(g.round>1||c==='prof');
+      return `<div class="bk-c ${o?'open':''}"><small>${esc(g.catn[c])}${o?' · открыта':''}</small><b>${esc(mine.open[c]||'')}</b>${ok?`<button class="gbtn" data-act="gbrev" data-v="${c}">Открыть</button>`:''}</div>`}).join('')}</div>
+      ${mine.spec?`<div class="bk-spec ${mine.spec.used?'used':''}"><small>✨ Особое условие${mine.spec.used?' · использовано':''}</small><b>${esc(mine.spec.t)}</b>${!mine.spec.used&&alive&&v.st==='play'?(['double','immune','newProf'].includes(mine.spec.k)?`<button class="gbtn" data-act="gbspec">Использовать</button>`:`<select class="input" id="gbspect"><option value="">Кого выбрать…</option>${g.alive.filter(p=>p!==me||mine.spec.k==='heal').map(p=>`<option value="${p}">${esc(gName(p))}</option>`).join('')}</select><button class="gbtn" data-act="gbspec">Использовать</button>`):''}</div>`:''}</div>`}
+  const ppl=`<div class="bk-people">${g.people.filter(p=>p.id!==me).map(p=>{const canV=g.phase==='vote'&&alive&&!g.myVote&&g.cand.includes(p.id);
+    return `<div class="bk-p ${p.alive?'':'out'} ${g.myVote===p.id?'voted':''}"><div class="bk-ph">${avatar(S.users[p.id]||{name:gName(p.id),color:'#888'},'s')}<b>${esc(gName(p.id))}</b>${!p.alive?'<i>не в бункере</i>':g.phase==='reveal'?(p.done?'<i>✓ открыл(а)</i>':'<i>думает…</i>'):p.immune?'<i>🛡 иммунитет</i>':''}</div>
+      <div class="bk-op">${p.opened.length?p.opened.map(c=>`<span><small>${esc(g.catn[c])}</small>${esc(p.open[c])}</span>`).join(''):'<span class="dim">Пока ничего не открыто</span>'}${p.spec&&p.spec.used?`<span class="sp"><small>Особое условие</small>${esc(p.spec.t)}</span>`:''}</div>
+      ${canV?`<button class="gbtn danger" data-act="gbvote" data-id="${p.id}">🗳 Голосовать против</button>`:''}${g.myVote===p.id?'<small class="bk-my">ваш голос</small>':''}</div>`}).join('')}</div>`;
+  let fin='';if(g.phase==='end')fin=`<div class="g-panel g-end"><h3>🛡 В бункер попали</h3><p>${g.alive.map(p=>`<b>${esc(gName(p))}</b>`).join(', ')}</p><p class="hint">Все карты открыты — обсудите, выживет ли такая команда!</p>${host?'<button class="gbtn primary" data-act="gagain">Новая партия</button>':''}</div>`;
+  return `<div class="bk-scroll">${head}${fin}${my}${ppl}${gLog(v)}</div>`}
+async function gameInvite(){const v=S.game;if(!v)return;
+  const ids=[...new Set(Object.values(S.chats).filter(c=>c.type==='dm').map(c=>c.members.find(m=>m!==S.me.id)).filter(Boolean))].filter(id=>S.users[id]&&!v.players.some(p=>p.id===id));
+  sheet(`<h2>Позвать в «${esc(v.name)}»</h2><p class="hint">Друг получит уведомление. Или отправьте ему код комнаты: <b>${esc(v.id)}</b></p>
+    <div class="adm-list">${ids.length?ids.map(id=>{const u=S.users[id];return `<button class="row" data-act="ginvto" data-id="${id}">${avatar(u,'s')}<span class="mid"><span class="nm">${esc(nm(u))}</span><span class="sub"><span class="lm">${u.online?'в сети':'@'+esc(u.username)}</span></span></span><span class="gbtn">Позвать</span></button>`}).join(''):'<div class="empty">Нет личных чатов — отправьте другу код комнаты</div>'}</div>
+    <div class="btns"><button class="gbtn" data-act="gshow">‹ Назад к игре</button></div>`);
+}
+function gameInvBanner(m){let b=$('#gameInv');if(!b){b=document.createElement('div');b.id='gameInv';b.className='game-inv glass';document.body.appendChild(b)}
+  b.innerHTML=`<span class="gi-e">${(GAME_INFO[m.kind]||{}).e||'🎮'}</span><span class="mid"><b>${esc(m.from)} зовёт играть</b><small>${esc(m.name)} · код ${esc(m.id)}</small></span><button class="gbtn primary" data-act="gjoin" data-id="${esc(m.id)}">Играть</button><button class="gbtn ic" data-act="ginvx" aria-label="Закрыть">${ic('x')}</button>`;
+  navigator.vibrate&&navigator.vibrate([20,60,20]);clearTimeout(gameInvBanner.t);gameInvBanner.t=setTimeout(()=>{const x=$('#gameInv');if(x)x.remove()},60000)}
+async function gameRestore(){try{const h=/#game=([A-Za-z0-9]{5})/.exec(location.hash);if(h){history.replaceState(null,'',location.pathname+location.search);gameOpen(await api('/api/game/join',{id:h[1]}));return}
+  const r=await api('/api/game/get',{});if(r&&!r.none){S.game=r;gamePill()}}catch(e){}}
+
 async function catchupSheet(){
   if(!S.me.pro){proSheet('Пересказ непрочитанного — в Manasenger Pro');return}
   const c=S.chats[S.cur];if(!c)return;
@@ -460,7 +620,7 @@ function pushSetup(){
 const sendVis=()=>wsSend({t:'vis',v:!document.hidden&&document.hasFocus()});
 ['visibilitychange','focus','blur'].forEach(ev=>(ev==='visibilitychange'?document:window).addEventListener(ev,sendVis));
 let outDone=false;
-function setMe(r){if(!outDone&&r.me){outDone=true;S.me=S.me||r.me;try{outRestore()}catch(e){}}if(!ICE)setTimeout(()=>iceServers().catch(()=>{}),2500); /* call relays are fetched ahead, so the first call starts without waiting */
+function setMe(r){if(!outDone&&r.me){outDone=true;S.me=S.me||r.me;try{outRestore()}catch(e){}setTimeout(gameRestore,1200)}if(!ICE)setTimeout(()=>iceServers().catch(()=>{}),2500); /* call relays are fetched ahead, so the first call starts without waiting */
   if('ann' in r)showAnn(r.ann);S.packs=r.packs||[];S.contacts=r.contacts||{};S.stars=new Set(r.stars||[]);if(r.tz!=null)S.tz=r.tz;if(S.pk!=='emoji'&&S.packs.length&&!S.packs.some(p=>p.id===S.pk))S.pk=S.packs[0].id}
 function renderShell(){
   $('#app').innerHTML=`<nav class="rail glass" id="rail" aria-label="Серверы"></nav><aside class="side glass" id="side"></aside><main class="main glass" id="main"></main>`;
@@ -989,10 +1149,7 @@ async function aiSend(again){
       else{if(!l.includes(a))l.push(a);const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
         for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
           while((i=buf.indexOf('\n'))>=0){const ln=buf.slice(0,i);buf=buf.slice(i+1);if(!ln)continue;let o;try{o=JSON.parse(ln)}catch(e){continue}
-            if(o.d){a.t+=o.d;if(!raf)raf=requestAnimationFrame(paint)}if(o.error)throw new Error(o.error)
-            if(o.end&&o.left!=null){const was=S.aiLeft;S.aiLeft={left:o.left,max:o.max};
-              if(o.by==='Claude'&&o.left>0&&o.left<=3)toast(`✦ Claude: осталось ${o.left} из ${o.max} ответов на сегодня`,3500);
-              else if(o.by!=='Claude'&&o.left===0&&(!was||was.left>0))toast(S.me.pro?'Ответы Claude на сегодня закончились — отвечает запасной ИИ':`Ответы Claude на сегодня закончились (${o.max}) — отвечает запасной ИИ. С Pro — в 12 раз больше`,5000)}}}
+            if(o.d){a.t+=o.d;if(!raf)raf=requestAnimationFrame(paint)}if(o.error)throw new Error(o.error)}}
         if(!a.t)throw new Error('ИИ не ответил')}
       break;
     }catch(e){
@@ -1432,23 +1589,25 @@ async function adminSheet(keep){
   const st=r.stats||{},mx=Math.max(1,...(st.perDay||[0])),days=['вс','пн','вт','ср','чт','пт','сб'];
   const up=st.uptime?(st.uptime>864e5?Math.floor(st.uptime/864e5)+' дн. ':'')+Math.floor(st.uptime%864e5/36e5)+' ч':'—';
   const tile=(n,l,cl)=>`<div><b${cl?` style="color:var(--${cl})"`:''}>${n==null?'—':n}</b><small>${l}</small></div>`;
-  const ann=r.ann;
-  sheet(`<h2>👑 Админ-панель</h2>
+  const ann=r.ann,can=p=>(r.my||[]).includes(p);
+  sheet(`<h2>👑 Админ-панель</h2>${r.owner?'':`<p class="hint">Ваши права: ${(r.my||[]).map(p=>esc(r.PERMS[p])).join(', ')}</p>`}
     <div class="adm-stats">${tile(r.total,'пользователей')}${tile(r.online,'в сети','good')}${tile(st.active,'активны за сутки')}
       ${tile(st.newWeek,'новых за неделю')}${tile(st.today,'сообщений сегодня')}${tile(st.week,'за неделю')}
       ${tile(st.dms,'личных чатов')}${tile(st.groups,'групп')}${tile(st.servers,'серверов')}</div>
     <div class="adm-chart" aria-label="Сообщения за 7 дней">${(st.perDay||[]).map((v,i)=>{const d=new Date(Date.now()-(6-i)*864e5);return `<div title="${v} сообщ." style="--i:${i}"><i style="height:${Math.max(4,Math.round(v/mx*100))}%"></i><small>${i===6?'сег.':days[d.getDay()]}</small></div>`}).join('')}</div>
     <p class="pet-mood dim" style="margin:4px 0 0">Сервер работает ${up} · память ${st.mem||'—'} МБ · сеансов ${st.sessions||0} · звонков сейчас ${st.calls||0} · всего сообщений ${st.msgs||0}</p>
-    <div class="section-t set-sec">Объявление для всех</div>
+    ${can('ann')?`<div class="section-t set-sec">Объявление для всех</div>
     ${ann?`<div class="adm-ann"><b>Сейчас висит:</b> ${esc(ann.text)}<small>${esc(ann.by||'')} · ${admAgo(ann.ts)}</small></div>`:''}
     <textarea class="input" id="admann" rows="2" maxlength="300" placeholder="Например: «Сегодня в 22:00 обновление, приложение перезапустится»"></textarea>
     <div class="btns" style="margin-top:8px">${ann?'<button class="gbtn" data-act="adm-annoff">Убрать</button>':''}<button class="gbtn primary" data-act="adm-ann">📣 Отправить всем</button></div>
-    <div class="section-t set-sec">✦ Manasenger Pro</div>
-    <button class="row adm-reqbtn" data-act="adm-reqs"><span class="adm-ic">💳</span><span class="mid"><span class="nm">Оплаты Kaspi — проверить чеки</span><span class="sub"><span class="lm">${r.proWait?`Ждут проверки: <b id="admReqN">${r.proWait}</b>`:'Новых нет <b id="admReqN"></b>'}</span></span></span><span class="adm-chev">›</span></button>
-    <div class="pro-code" style="margin-top:8px"><input class="input" id="admpro" placeholder="Логин, напр. m1lix" autocomplete="off"><input class="input" id="admprod" type="number" value="30" min="0" style="max-width:78px" title="дней (0 — снять)"><button class="gbtn" data-act="adm-pro">Выдать</button></div>
-    <div class="btns" style="margin-top:8px"><button class="gbtn" data-act="adm-codes">🎟 5 промокодов на 30 дней</button></div><div id="admcodes"></div>
-    <div class="section-t set-sec">Доступ</div>
+    `:''}
+    ${can('pay')||can('pro')?'<div class="section-t set-sec">✦ Manasenger Pro</div>':''}
+    ${can('pay')?`<button class="row adm-reqbtn" data-act="adm-reqs"><span class="adm-ic">💳</span><span class="mid"><span class="nm">Оплаты Kaspi — проверить чеки</span><span class="sub"><span class="lm">${r.proWait?`Ждут проверки: <b id="admReqN">${r.proWait}</b>`:'Новых нет <b id="admReqN"></b>'}</span></span></span><span class="adm-chev">›</span></button>`:''}
+    ${can('pro')?`<div class="pro-code" style="margin-top:8px"><input class="input" id="admpro" placeholder="Логин, напр. m1lix" autocomplete="off"><input class="input" id="admprod" type="number" value="30" min="0" style="max-width:78px" title="дней (0 — снять)"><button class="gbtn" data-act="adm-pro">Выдать</button></div>
+    <div class="btns" style="margin-top:8px"><button class="gbtn" data-act="adm-codes">🎟 5 промокодов на 30 дней</button></div><div id="admcodes"></div>`:''}
+    ${can('reg')?`<div class="section-t set-sec">Доступ</div>
     <div class="set-row"><span class="mid"><b>Регистрация новых аккаунтов</b><small>${r.regClosed?'Закрыта — войти могут только те, у кого уже есть аккаунт':'Открыта — любой может создать аккаунт'}</small></span><button class="sw ${r.regClosed?'':'on'}" data-act="adm-reg" role="switch" aria-checked="${!r.regClosed}" aria-label="Регистрация"><i></i></button></div>
+    `:''}
     <div class="section-t set-sec">Пользователи · ${r.total}${r.banned?` · <span style="color:var(--bad)">${r.banned} заблок.</span>`:''}</div>
     <input class="input" id="admq" placeholder="Поиск по имени или логину" value="${esc(q)}">
     <div class="seg" style="margin-top:8px">${[['all','Все'],['on','В сети'],['new','Новые'],['ban','Заблок.']].map(([k,n])=>`<button class="${S.admF===k?'on':''}" data-act="adm-f" data-v="${k}">${n}</button>`).join('')}</div>
@@ -1480,20 +1639,23 @@ async function admReqs(){
 }
 /* one account: what we know and what the admin can do */
 function adminUser(id){
-  const u=S.adm&&S.adm.users.find(x=>x.id===id);if(!u)return;
+  const u=S.adm&&S.adm.users.find(x=>x.id===id);if(!u)return;const R=S.adm,can=p=>(R.my||[]).includes(p),mine=u.id===S.me.id,boss=u.owner||(u.admin&&!R.owner);
   sheet(`<div class="adm-back"><button class="gbtn" data-act="admin-back">‹ Все пользователи</button></div>
-    <div class="prof">${avatar(Object.assign({},u,{online:u.online}),'xl')}<h3>${esc(u.name)}${u.admin?' 👑':''}</h3><small>@${esc(u.username)} · ${u.online?'в сети':'был(а) '+admAgo(u.lastSeen)}</small></div>
+    <div class="prof">${avatar(Object.assign({},u,{online:u.online}),'xl')}<h3>${esc(u.name)}${u.owner?' 👑':u.admin?' 🛡':''}</h3><small>@${esc(u.username)} · ${u.online?'в сети':'был(а) '+admAgo(u.lastSeen)}</small></div>
     <div class="adm-stats">${[[u.msgs,'сообщений'],[u.chats,'чатов'],[u.created?new Date(u.created).toLocaleDateString('ru'):'—','с нами с']].map(([n,l])=>`<div><b>${n}</b><small>${l}</small></div>`).join('')}</div>
     ${u.banned?'<p class="pet-mood" style="color:var(--bad)">⛔ Аккаунт заблокирован</p>':''}
-    <div class="section-t set-sec">✦ Manasenger Pro</div>
-    <p class="pet-mood" style="margin:0 0 8px" id="admProSt">${u.admin?'У администратора Pro всегда':u.pro?'Pro активен до '+proDate(u.proUntil):'Без Pro'}</p>
-    ${u.admin?'':`<div class="adm-pro-btns">${[[7,'7 дней'],[30,'Месяц'],[90,'3 месяца'],[365,'Год']].map(([d,n])=>`<button class="gbtn" data-act="adm-progive" data-id="${u.id}" data-v="${d}">+ ${n}</button>`).join('')}${u.pro?`<button class="gbtn danger" data-act="adm-progive" data-id="${u.id}" data-v="0">Снять Pro</button>`:''}</div>`}
+    ${R.owner&&!u.owner?`<div class="section-t set-sec">🛡 Права администратора</div>
+      <div class="adm-perms">${Object.entries(R.PERMS).map(([k,n])=>`<label class="set-row"><span class="mid"><b>${esc(n)}</b></span><input type="checkbox" class="admperm" value="${k}" ${(u.perms||[]).includes(k)?'checked':''}></label>`).join('')}</div>
+      <div class="btns" style="margin-top:8px">${u.admin?`<button class="gbtn danger" data-act="adm-role" data-id="${u.id}" data-v="none">Снять админку</button>`:''}<button class="gbtn primary" data-act="adm-role" data-id="${u.id}">${u.admin?'Сохранить права':'🛡 Сделать админом'}</button></div>`:''}
+    ${can('pro')?`<div class="section-t set-sec">✦ Manasenger Pro</div>
+    <p class="pet-mood" style="margin:0 0 8px" id="admProSt">${u.owner?'У владельца Pro всегда':u.pro?'Pro активен до '+proDate(u.proUntil):'Без Pro'}</p>
+    ${u.owner?'':`<div class="adm-pro-btns">${[[7,'7 дней'],[30,'Месяц'],[90,'3 месяца'],[365,'Год']].map(([d,n])=>`<button class="gbtn" data-act="adm-progive" data-id="${u.id}" data-v="${d}">+ ${n}</button>`).join('')}${u.pro?`<button class="gbtn danger" data-act="adm-progive" data-id="${u.id}" data-v="0">Снять Pro</button>`:''}</div>`}`:''}
     <div class="adm-acts">
       ${u.id!==S.me.id?`<button class="row" data-act="adm-dm" data-id="${u.id}"><span class="adm-ic">💬</span><span class="mid"><span class="nm">Написать</span><span class="sub"><span class="lm">Открыть личный чат</span></span></span></button>`:''}
       <button class="row" data-act="adm-copy" data-v="@${esc(u.username)}"><span class="adm-ic">📋</span><span class="mid"><span class="nm">Скопировать логин</span><span class="sub"><span class="lm">@${esc(u.username)}</span></span></span></button>
-      ${u.id!==S.me.id?`<button class="row" data-act="adm-out" data-id="${u.id}"><span class="adm-ic">🚪</span><span class="mid"><span class="nm">Завершить все сеансы</span><span class="sub"><span class="lm">Выйдет на всех устройствах (например, потерял телефон)</span></span></span></button>`:''}
-      ${!u.admin||u.id===S.me.id?`<button class="row" data-act="adm-pass" data-id="${u.id}"><span class="adm-ic">🔑</span><span class="mid"><span class="nm">Сбросить пароль</span><span class="sub"><span class="lm">Получите временный пароль и передайте человеку</span></span></span></button>`:''}
-      ${u.admin?'':`<button class="row ${u.banned?'':'bad'}" data-act="adm-ban" data-id="${u.id}" data-on="${u.banned?0:1}"><span class="adm-ic">${u.banned?'✅':'⛔'}</span><span class="mid"><span class="nm">${u.banned?'Разблокировать':'Заблокировать'}</span><span class="sub"><span class="lm">${u.banned?'Снова сможет входить и писать':'Не сможет войти, все сеансы завершатся'}</span></span></span></button>`}
+      ${!mine&&!boss&&can('sessions')?`<button class="row" data-act="adm-out" data-id="${u.id}"><span class="adm-ic">🚪</span><span class="mid"><span class="nm">Завершить все сеансы</span><span class="sub"><span class="lm">Выйдет на всех устройствах (например, потерял телефон)</span></span></span></button>`:''}
+      ${(mine||!boss)&&can('sessions')?`<button class="row" data-act="adm-pass" data-id="${u.id}"><span class="adm-ic">🔑</span><span class="mid"><span class="nm">Сбросить пароль</span><span class="sub"><span class="lm">Получите временный пароль и передайте человеку</span></span></span></button>`:''}
+      ${mine||boss||!can('ban')?'':`<button class="row ${u.banned?'':'bad'}" data-act="adm-ban" data-id="${u.id}" data-on="${u.banned?0:1}"><span class="adm-ic">${u.banned?'✅':'⛔'}</span><span class="mid"><span class="nm">${u.banned?'Разблокировать':'Заблокировать'}</span><span class="sub"><span class="lm">${u.banned?'Снова сможет входить и писать':'Не сможет войти, все сеансы завершатся'}</span></span></span></button>`}
     </div><div id="admRes"></div>`);
 }
 /* the announcement banner at the top of the app */
@@ -1511,7 +1673,8 @@ function settingsSheet(){
     <label class="field"><span>О себе</span><input class="input" id="pbio" maxlength="140" value="${esc(me.bio||'')}" placeholder="Пара слов о себе"></label>
     <div class="set-row"><span class="mid"><b>Логин</b><small>@${esc(me.username)} — по нему тебя находят</small></span><button class="gbtn" data-act="copyname">${ic('copy')}</button></div>
     ${me.admin?`<div class="set-row"><span class="mid"><b>👑 Админ-панель</b><small>Пользователи, статистика, объявления, регистрация</small></span><button class="gbtn primary" data-act="admin">Открыть</button></div>`:''}
-    <div class="set-row pro-row"><span class="mid"><b>✦ Manasenger Pro</b><small>${me.pro?'Подписка активна'+(me.proUntil?' до '+new Date(me.proUntil).toLocaleDateString('ru-RU'):''):'Claude, голосовые в текст, невидимка и многое другое'}</small></span><button class="gbtn primary" data-act="pro">${me.pro?'Открыть':'Подробнее'}</button></div>
+    <div class="set-row"><span class="mid"><b>🎮 Игры с друзьями</b><small>Уно, Дурак, Бункер — в 3D, с друзьями онлайн</small></span><button class="gbtn primary" data-act="games">Играть</button></div>
+    <div class="set-row pro-row"><span class="mid"><b>✦ Manasenger Pro</b><small>${me.pro?'Подписка активна'+(me.proUntil?' до '+new Date(me.proUntil).toLocaleDateString('ru-RU'):''):'Игры с друзьями, управление компьютером, невидимка и многое другое'}</small></span><button class="gbtn primary" data-act="pro">${me.pro?'Открыть':'Подробнее'}</button></div>
     <div class="section-t set-sec">Оформление</div>
     <div class="set-row"><span class="mid"><b>Тема</b></span><div class="seg" style="width:220px">${[['auto','Авто'],['light','Светлая'],['dark','Тёмная']].map(([k,n])=>`<button class="${th===k?'on':''}" data-act="theme" data-v="${k}">${n}</button>`).join('')}</div></div>
     <div class="set-row" style="display:block"><b>Обои</b><div class="walls" style="margin-top:8px">${[['slate','Сланец'],['steel','Сталь'],['mist','Туман'],['ocean','Море']].map(([k,n])=>`<button class="${w===k&&!S.appWall?'on':''}" data-act="wall" data-w="${k}" aria-label="${n}" title="${n}"></button>`).join('')}<button class="wall-pick ${S.appWall?'on':''}" data-act="appwall" title="Своё фото" aria-label="Обои из галереи" ${S.appWall?`style="background-image:url('${S.appWall}')"`:''}>${S.appWall?'':ic('image')}</button></div>${S.appWall?'<div class="btns" style="margin-top:8px"><button class="gbtn" data-act="appwalldel">Убрать своё фото</button></div>':''}</div>
@@ -1624,6 +1787,9 @@ function onWS(m){
     case 'ack':onAck(m);return;
     case 'pong':return;
     case 'pro':{const was=S.me.pro;S.pro=m.pro;S.me.pro=m.pro.on||undefined;S.me.proUntil=m.pro.until;if(m.pro.on&&!was)toast('✦ Manasenger Pro активен! Спасибо 💜',4000);else if(m.pro.req&&m.pro.req.st==='no')toast('Заявка на Pro отклонена: '+(m.pro.req.why||''),5000);if($('#prob'))proDraw();return}
+    case 'game':gameSet(m.g,m.why);return;
+    case 'gameinv':gameInvBanner(m);return;
+    case 'adm':S.me.admin=m.admin||undefined;S.me.perms=m.perms;toast(m.admin?'🛡 Вам выданы права администратора':'Права администратора сняты',4000);renderSide();return;
     case 'proreq':S.proWait=m.n;if(m.from)toast('💳 Новая оплата Pro от '+m.from+' — проверьте в админ-панели',5000);{const x=$('#admReqN');if(x)x.textContent=m.n||'';}return;
     case 'upd':{const l=S.msgs[m.chat];if(l){const i=l.findIndex(x=>x.id===m.msg.id);if(i>=0)l[i]=m.msg}const c=S.chats[m.chat];if(c&&c.last&&c.last.id===m.msg.id)c.last=m.msg;if(S.cur===m.chat)frameMsgs();frameSide();return}
     case 'read':{const c=S.chats[m.chat];if(!c)return;c.read=c.read||{};c.read[m.user]=m.ts;if(S.cur===m.chat)frameMsgs();return}
@@ -3643,6 +3809,47 @@ document.addEventListener('click',async e=>{
       try{const r=await api('/api/transcribe',{chat:S.cur,id});if(m){m.tr=r.tr;delete m.trBusy;frameMsgs()}}catch(err){if(m){delete m.trBusy;frameMsgs()}toast(err.message)}break}
     case 'catchup':closeLayer();catchupSheet();break;
     case 'pro':proSheet();break;
+    case 'games':gamesSheet();break;
+    case 'cstats':{closeLayer();if(!S.me.pro){proSheet('Статистика чата — в Manasenger Pro');break}const c=S.chats[S.cur];if(!c)break;
+      sheet('<h2>📊 Статистика чата</h2><div class="empty">Считаем…</div>');
+      try{const r=await api('/api/chat/stats',{chat:c.id,tzo:new Date().getTimezoneOffset()}),mx=Math.max(1,...r.hours),tot=Math.max(1,r.total),hr=r.hours.indexOf(Math.max(...r.hours));
+        const tile=(n,l)=>`<div><b>${n}</b><small>${l}</small></div>`;
+        sheet(`<h2>📊 ${esc(c.type==='dm'?nm(peerOf(c)):c.name||'Чат')}</h2>
+          <div class="adm-stats">${tile(r.total,'сообщений')}${tile(r.days,'дней общения')}${tile(r.streak,'дней подряд — рекорд')}${tile(r.photos,'фото')}${tile(r.voices,'голосовых')}${tile(r.stickers,'стикеров')}</div>
+          ${r.first?`<p class="pet-mood dim">Первое сообщение — ${new Date(r.first).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})}${r.total?` · самый активный час — ${hr}:00`:''}</p>`:''}
+          <div class="section-t set-sec">Кто пишет больше</div>
+          <div class="st-bars">${r.by.map(x=>`<div><span>${esc(x.name)}</span><i style="width:${Math.max(3,Math.round(x.n/tot*100))}%"></i><b>${x.n} · ${Math.round(x.n/tot*100)}%</b></div>`).join('')}</div>
+          <div class="section-t set-sec">По часам</div>
+          <div class="adm-chart st-hours">${r.hours.map((v,i)=>`<div title="${i}:00 — ${v}"><i style="height:${Math.max(3,Math.round(v/mx*100))}%"></i><small>${i%6===0?i:''}</small></div>`).join('')}</div>
+          ${r.emoji.length?`<div class="section-t set-sec">Любимые эмодзи</div><div class="st-emo">${r.emoji.map(([e,n])=>`<span>${esc(e)}<small>${n}</small></span>`).join('')}</div>`:''}
+          ${r.words.length?`<div class="section-t set-sec">Частые слова</div><div class="st-words">${r.words.map(([w,n])=>`<span>${esc(w)} <small>${n}</small></span>`).join('')}</div>`:''}`)}catch(err){toast(err.message);closeLayer()}break}
+    case 'gnew':{if(!S.me.pro){proSheet('Создавать игры с друзьями можно с Manasenger Pro');break}try{gameOpen(await api('/api/game/new',{kind:el.dataset.v}))}catch(err){toast(err.message)}break}
+    case 'gjoin':{const code=(el.dataset.id||($('#gcode')||{}).value||'').trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(code)){toast('Код — 5 букв и цифр');break}
+      const ib=$('#gameInv');if(ib)ib.remove();try{gameOpen(await api('/api/game/join',{id:code}))}catch(err){toast(err.message)}break}
+    case 'ginvx':{const ib=$('#gameInv');if(ib)ib.remove();break}
+    case 'gshow':gameOpen();break;
+    case 'ghide':gameClose(false);break;
+    case 'gmenu':{const v=S.game;if(!v)break;sheet(`<h2>${GAME_INFO[v.kind].e} ${esc(v.name)}</h2><p class="hint">Код комнаты: <b>${esc(v.id)}</b></p>
+      <div class="adm-acts">${v.st==='lobby'?'<button class="row" data-act="ginv"><span class="adm-ic">➕</span><span class="mid"><span class="nm">Пригласить друзей</span></span></button>':''}
+      <button class="row" data-act="grules"><span class="adm-ic">📖</span><span class="mid"><span class="nm">Правила</span></span></button>
+      ${v.host===S.me.id?'<button class="row bad" data-act="gend"><span class="adm-ic">⏹</span><span class="mid"><span class="nm">Завершить игру для всех</span></span></button>':''}
+      <button class="row bad" data-act="gleave"><span class="adm-ic">🚪</span><span class="mid"><span class="nm">Выйти из игры</span></span></button></div>`);break}
+    case 'grules':{const v=S.game;if(v)sheet(`<h2>📖 ${esc(GAME_INFO[v.kind].n)}</h2><p>${esc(GAME_INFO[v.kind].d)}</p><div class="btns"><button class="gbtn primary" data-act="gshow">К игре</button></div>`);break}
+    case 'ginv':gameInvite();break;
+    case 'ginvto':{try{await api('/api/game/invite',{id:S.game.id,uid:id});toast('Приглашение отправлено ✉️');el.disabled=true}catch(err){toast(err.message)}break}
+    case 'gstart':{try{gameSet(await api('/api/game/start',{id:S.game.id}))}catch(err){toast(err.message)}break}
+    case 'gagain':{try{gameSet(await api('/api/game/again',{id:S.game.id}))}catch(err){toast(err.message)}break}
+    case 'gkick':{try{gameSet(await api('/api/game/kick',{id:S.game.id,uid:id}))}catch(err){toast(err.message)}break}
+    case 'gleave':{if(!S.game)break;if(!confirm('Выйти из игры?'))break;try{await api('/api/game/leave',{id:S.game.id})}catch(err){}closeLayer();gameSet(null);break}
+    case 'gend':{if(!S.game||!confirm('Завершить игру для всех?'))break;try{await api('/api/game/end',{id:S.game.id})}catch(err){toast(err.message)}closeLayer();gameSet(null);break}
+    case 'gact':gAct(el.dataset.v);break;
+    case 'gcatch':gAct('catch',{t:id});break;
+    case 'gcard':gameCard(id);break;
+    case 'gcolor':{const c=el.dataset.v;if(S.gwild){const w=S.gwild;S.gwild=null;gAct('play',{card:w,color:c})}else gAct('color',{color:c});break}
+    case 'gwildx':S.gwild=null;gameDraw();break;
+    case 'gbrev':gAct('reveal',{c:el.dataset.v});break;
+    case 'gbvote':gAct('vote',{t:id});break;
+    case 'gbspec':{const t=($('#gbspect')||{}).value||'';const sel=$('#gbspect');if(sel&&!t){toast('Выберите игрока');break}gAct('special',{t});break}
     case 'proplan':S.proBuy=Object.assign(S.proBuy||{},{days:+el.dataset.v});proDraw();break;
     case 'procopy':{const v=el.dataset.v.replace(/\s+/g,'');try{await navigator.clipboard.writeText(v);toast('Номер скопирован: '+el.dataset.v)}catch(e){toast(el.dataset.v)}break}
     case 'procheck':{const f=$('#proFile');if(f)f.click();break}
@@ -3675,7 +3882,7 @@ document.addEventListener('click',async e=>{
     case 'mm-del':{if(!el.dataset.sure){el.dataset.sure=1;el.lastChild.textContent='Точно удалить?';return}wsSend({t:'del',chat:S.cur,id});closeLayer();break}
     case 'ctxx':S.reply=S.edit=null;if($('#txt'))$('#txt').value=S.draft[S.cur]||'';renderCtx();break;
     case 'chatmenu':{const c=S.chats[S.cur];const r=el.getBoundingClientRect();
-      openMenu(`<button class="it" data-act="info">${ic('users')}${c.type==='dm'?'Профиль':'Участники'}</button><button class="it" data-act="chatwall">${ic('image')}Обои чата</button>${c.type!=='self'?`<button class="it" data-act="catchup">⏪ Что я пропустил(а)${S.me.pro?'':' · Pro'}</button>`:''}${c.type!=='self'?`<button class="it" data-act="mute">${ic('bell')}${c.muted?'Включить уведомления':'Без звука'}</button>`:''}${(c.type==='group'||c.type==='channel')&&!c.petOn?`<button class="it" data-act="petadd">🥚 Добавить Серийчика</button>`:''}${c.pet&&(c.type==='dm'||c.petOn)?`<button class="it" data-act="pet">🐣 ${esc(c.pet.name||'Серийчик')}</button>`:''}${c.type==='group'?`<button class="it bad" data-act="leave">${ic('x')}Выйти из группы</button>`:''}`,r.left+r.width/2-100,r.bottom);break}
+      openMenu(`<button class="it" data-act="info">${ic('users')}${c.type==='dm'?'Профиль':'Участники'}</button><button class="it" data-act="chatwall">${ic('image')}Обои чата</button>${c.type!=='self'?`<button class="it" data-act="catchup">⏪ Что я пропустил(а)${S.me.pro?'':' · Pro'}</button>`:''}<button class="it" data-act="cstats">📊 Статистика чата${S.me.pro?'':' · Pro'}</button>${c.type!=='self'?`<button class="it" data-act="mute">${ic('bell')}${c.muted?'Включить уведомления':'Без звука'}</button>`:''}${(c.type==='group'||c.type==='channel')&&!c.petOn?`<button class="it" data-act="petadd">🥚 Добавить Серийчика</button>`:''}${c.pet&&(c.type==='dm'||c.petOn)?`<button class="it" data-act="pet">🐣 ${esc(c.pet.name||'Серийчик')}</button>`:''}${c.type==='group'?`<button class="it bad" data-act="leave">${ic('x')}Выйти из группы</button>`:''}`,r.left+r.width/2-100,r.bottom);break}
     case 'leave':{if(!el.dataset.sure){el.dataset.sure=1;el.lastChild.textContent='Точно выйти?';return}try{await api('/api/chats/leave',{chat:S.cur});const id2=S.cur;closeLayer();delete S.chats[id2];closeChat()}catch(err){toast(err.message)}break}
     case 'call':startCall(S.cur,el.dataset.k);break;
     case 'gcall':gcStart(S.cur,el.dataset.k);break;
@@ -3763,6 +3970,10 @@ document.addEventListener('click',async e=>{
     case 'adm-progive':{const uid=el.dataset.id,d=+el.dataset.v;try{const r=await api('/api/admin/pro',{userId:uid,days:d});const x=S.adm&&S.adm.users.find(v=>v.id===uid);
       if(x){x.pro=d>0;x.proUntil=r.until||0}toast(d>0?'✦ Pro выдан до '+new Date(r.until).toLocaleDateString('ru-RU'):'Pro снят');adminUser(uid)}catch(err){toast(err.message)}break}
     case 'adm-reqs':admReqs();break;
+    case 'adm-role':{const perms=el.dataset.v==='none'?[]:[...document.querySelectorAll('.admperm:checked')].map(x=>x.value);
+      if(!perms.length&&el.dataset.v!=='none'){toast('Отметьте хотя бы одно право');break}
+      try{const r=await api('/api/admin/role',{userId:id,perms});const x=S.adm.users.find(v=>v.id===id);if(x){x.perms=r.perms;x.admin=r.perms.length>0}
+        toast(r.perms.length?'🛡 Права сохранены':'Админка снята');adminUser(id)}catch(err){toast(err.message)}break}
     case 'adm-reqok':case 'adm-reqno':{const ok=a==='adm-reqok';let why='';if(!ok){const w=prompt('Причина отказа (её увидит человек):','Перевод не найден');if(w===null)break;why=w}
       try{await api('/api/admin/proreq',{id,ok,why});toast(ok?'✦ Pro включён':'Заявка отклонена');admReqs()}catch(err){toast(err.message)}break}
     case 'adm-codes':{try{const r=await api('/api/admin/procodes',{n:5,days:30});const b=$('#admcodes');if(b)b.innerHTML=`<pre class="ai-code"><code>${r.codes.map(esc).join('\n')}</code></pre>`;try{await navigator.clipboard.writeText(r.codes.join('\n'));toast('Коды скопированы')}catch(e){}}catch(err){toast(err.message)}break}

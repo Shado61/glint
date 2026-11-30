@@ -4,7 +4,7 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
 const GZ=new Map();
 /* version of the app files; the browser compares it with its own copy and reloads when they differ */
-const APP_VERSION=(()=>{try{return require('crypto').createHash('sha1').update(['app.js','pet.js','pet3d.js','fx.js','fxw.js','style.css','index.html','sw.js'].map(f=>fs.readFileSync(path.join(__dirname,'public',f))).join('')).digest('hex').slice(0,10)}catch(e){return 'dev'}})();
+const APP_VERSION=(()=>{try{return require('crypto').createHash('sha1').update(['app.js','pet.js','pet3d.js','games3d.js','fx.js','fxw.js','style.css','index.html','sw.js'].map(f=>fs.readFileSync(path.join(__dirname,'public',f))).join('')).digest('hex').slice(0,10)}catch(e){return 'dev'}})();
 const {WebSocketServer}=require('ws');
 
 /* ---------- config (.env for local runs, Environment in Render) ---------- */
@@ -301,9 +301,15 @@ function cleanMedia(v,u){
 
 /* ---------- blocking people, and the admin ---------- */
 const ADMINS=(process.env.ADMIN_USERS||'m1lix').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
-const isAdmin=u=>!!u&&ADMINS.includes(u.username);
-/* Manasenger Pro: an active subscription (admins always have it) */
-const isPro=u=>!!u&&(isAdmin(u)||!!(u.pro&&u.pro.until>Date.now()));
+/* the owner (ADMIN_USERS) can do everything and appoints other admins, choosing what each of them may do */
+const ADM_PERMS={ban:'Блокировать и разблокировать',sessions:'Завершать сеансы и сбрасывать пароли',pro:'Выдавать и снимать Pro, промокоды',
+  pay:'Проверять оплаты Kaspi',ann:'Объявления для всех',reg:'Открывать и закрывать регистрацию',games:'Завершать чужие игры'};
+const isOwner=u=>!!u&&ADMINS.includes(u.username);
+const admPerms=u=>!u?[]:isOwner(u)?Object.keys(ADM_PERMS):(Array.isArray(u.adm)?u.adm.filter(p=>ADM_PERMS[p]):[]);
+const isAdmin=u=>!!u&&(isOwner(u)||admPerms(u).length>0);
+const canAdm=(u,p)=>admPerms(u).includes(p);
+/* Manasenger Pro: an active subscription (the owner always has it) */
+const isPro=u=>!!u&&(isOwner(u)||!!(u.pro&&u.pro.until>Date.now()));
 /* the assistant as a member-less "user": it writes in chats when someone calls @ии */
 const AI_ID='uai';
 function aiBot(){let b=DB.users[AI_ID];if(!b){b=DB.users[AI_ID]={id:AI_ID,username:'ai',name:'ИИ ✦',color:'#7b5cff',bot:true,created:Date.now(),lastSeen:Date.now()};mark('u:'+AI_ID)}return b}
@@ -360,46 +366,55 @@ API['POST /api/block']=(req,res,b,u)=>{
   for(const c of CALLS.values())if((c.a===u.id&&c.b===id)||(c.b===u.id&&c.a===id))endCall(c,'rejected',u.id);
   return {blocked:u.blocked};
 };
-const needAdmin=u=>{need(u);if(!isAdmin(u))throw E(403,'Только для администратора')};
+const needAdmin=(u,p)=>{need(u);if(!isAdmin(u))throw E(403,'Только для администратора');if(p&&!canAdm(u,p))throw E(403,'У вас нет этого права администратора')};
+/* an admin can't touch the owner or another admin; the owner can touch anyone but another owner */
+const admTouch=(u,x)=>{if(isOwner(x)&&x.id!==u.id)throw E(400,'Это владелец Manasenger');if(isAdmin(x)&&!isOwner(u)&&x.id!==u.id)throw E(400,'Это другой администратор')};
 API['GET /api/admin/users']=(req,res,b,u)=>{
   needAdmin(u);
   const msgs={},day=864e5,t0=new Date();t0.setHours(0,0,0,0);let total=0,today=0,week=0;const perDay=Array(7).fill(0);
   for(const [cid,l] of Object.entries(DB.msgs))for(const m of l){if(!m.from||m.sys)continue;msgs[m.from]=(msgs[m.from]||0)+1;total++;
     if(m.ts>=t0.getTime())today++;if(m.ts>=now()-7*day){week++;const d=Math.floor((t0.getTime()+day-m.ts)/day);if(d>=0&&d<7)perDay[6-d]++}}
   const list=Object.values(DB.users).map(x=>({id:x.id,username:x.username,name:x.name,avatar:x.avatar||'',color:x.color,created:x.created||0,lastSeen:x.lastSeen||0,
-    online:ONLINE.has(x.id),banned:!!x.banned,admin:isAdmin(x),msgs:msgs[x.id]||0,pro:isPro(x),proUntil:x.pro&&x.pro.until||0,
+    online:ONLINE.has(x.id),banned:!!x.banned,admin:isAdmin(x),owner:isOwner(x)||undefined,perms:isAdmin(x)?admPerms(x):undefined,msgs:msgs[x.id]||0,pro:isPro(x),proUntil:x.pro&&x.pro.until||0,
     chats:Object.values(DB.chats).filter(c=>c.members.includes(x.id)&&c.type!=='self').length})).sort((a,b)=>(b.online-a.online)||(b.lastSeen-a.lastSeen));
   const chats=Object.values(DB.chats),o=OPT();
   return {users:list,total:list.length,online:list.filter(x=>x.online).length,banned:list.filter(x=>x.banned).length,
     stats:{msgs:total,today,week,perDay,newWeek:list.filter(x=>x.created>=now()-7*day).length,active:list.filter(x=>x.lastSeen>=now()-day||x.online).length,
       dms:chats.filter(c=>c.type==='dm').length,groups:chats.filter(c=>c.type==='group').length,servers:Object.keys(DB.servers).length,
       sessions:Object.keys(DB.sessions).length,calls:CALLS.size,uptime:now()-START,mem:Math.round(process.memoryUsage().rss/1048576)},
-    regClosed:!!o.regClosed,ann:o.ann||null,proWait:proReqs().filter(r=>r.st==='wait').length};
+    regClosed:!!o.regClosed,ann:o.ann||null,proWait:proReqs().filter(r=>r.st==='wait').length,my:admPerms(u),owner:isOwner(u),PERMS:ADM_PERMS};
 };
 /* a notice for everybody: shown at the top of the app until each person closes it */
 API['POST /api/admin/announce']=(req,res,b,u)=>{
-  needAdmin(u);const text=String(b.text||'').trim().slice(0,300),o=OPT();
+  needAdmin(u,'ann');const text=String(b.text||'').trim().slice(0,300),o=OPT();
   o.ann=text?{id:rid(6),text,ts:now(),by:u.name}:null;mark('o:main');
   for(const id of SOCKS.keys())sendTo(id,{t:'announce',ann:o.ann});
   return {ann:o.ann};
 };
-API['POST /api/admin/reg']=(req,res,b,u)=>{needAdmin(u);OPT().regClosed=!b.open;mark('o:main');return {regClosed:OPT().regClosed}};
+API['POST /api/admin/reg']=(req,res,b,u)=>{needAdmin(u,'reg');OPT().regClosed=!b.open;mark('o:main');return {regClosed:OPT().regClosed}};
 /* sign a person out on all their devices (e.g. a lost phone) */
 API['POST /api/admin/logout']=(req,res,b,u)=>{
-  needAdmin(u);const x=DB.users[String(b.userId||'')];if(!x)throw E(404,'Нет такого пользователя');
+  needAdmin(u,'sessions');const x=DB.users[String(b.userId||'')];if(!x)throw E(404,'Нет такого пользователя');admTouch(u,x);
   kick(x.id,'Администратор завершил все ваши сеансы. Войдите снова','signedout');return {ok:true};
 };
 /* a forgotten password: the admin gets a temporary one to pass on */
 API['POST /api/admin/resetpass']=(req,res,b,u)=>{
-  needAdmin(u);const x=DB.users[String(b.userId||'')];if(!x)throw E(404,'Нет такого пользователя');
-  if(isAdmin(x)&&x.id!==u.id)throw E(400,'Пароль другого администратора сбросить нельзя');
+  needAdmin(u,'sessions');const x=DB.users[String(b.userId||'')];if(!x)throw E(404,'Нет такого пользователя');admTouch(u,x);
   const pass=Array.from(crypto.randomBytes(8),v=>'abcdefghjkmnpqrstuvwxyz23456789'[v%31]).join('');
   x.pass=hashPass(pass);mark('u:'+x.id);if(x.id!==u.id)kick(x.id,'Пароль сменил администратор. Войдите с новым паролем','signedout');
   return {password:pass};
 };
+/* the owner appoints an admin and chooses their rights (an empty list takes the admin rights away) */
+API['POST /api/admin/role']=(req,res,b,u)=>{need(u);if(!isOwner(u))throw E(403,'Назначать администраторов может только владелец');
+  const x=DB.users[String(b.userId||'')];if(!x)throw E(404,'Нет такого пользователя');if(isOwner(x))throw E(400,'У владельца и так все права');
+  const perms=[...new Set((Array.isArray(b.perms)?b.perms:[]).map(String).filter(p=>ADM_PERMS[p]))];
+  if(perms.length)x.adm=perms;else delete x.adm;mark('u:'+x.id);broadcastUser(x);
+  sendTo(x.id,{t:'adm',admin:isAdmin(x),perms:admPerms(x)});
+  return {ok:true,perms};
+};
 API['POST /api/admin/ban']=(req,res,b,u)=>{
-  needAdmin(u);
-  const x=DB.users[String(b.userId||'')];if(!x)throw E(404,'Нет такого пользователя');if(isAdmin(x))throw E(400,'Администратора заблокировать нельзя');
+  needAdmin(u,'ban');
+  const x=DB.users[String(b.userId||'')];if(!x)throw E(404,'Нет такого пользователя');if(x.id===u.id)throw E(400,'Себя заблокировать нельзя');admTouch(u,x);
   x.banned=!!b.on;mark('u:'+x.id);if(x.banned)kick(x.id,'Ваш аккаунт заблокирован администратором');
   return {ok:true,banned:x.banned};
 };
@@ -458,7 +473,7 @@ API['GET /api/me']=(req,res,b,u)=>{
   const servers=Object.values(DB.servers).filter(g=>g.members.includes(u.id));
   servers.forEach(g=>g.members.forEach(m=>ids.add(m)));
   Object.keys(u.contacts||{}).forEach(i=>ids.add(i));ids.add(AI_ID);
-  return {me:Object.assign(pubUser(u),{online:true,admin:isAdmin(u)||undefined,blocked:u.blocked||[],ghost:!!u.ghost,proUntil:u.pro&&u.pro.until||0}),chats,servers:servers.map(g=>serverOut(g,u.id)),packs:userPacks(u),contacts:u.contacts||{},stars:u.stars||[],tz:TZ,ann:OPT().ann||null,
+  return {me:Object.assign(pubUser(u),{online:true,admin:isAdmin(u)||undefined,perms:isAdmin(u)?admPerms(u):undefined,owner:isOwner(u)||undefined,blocked:u.blocked||[],ghost:!!u.ghost,proUntil:u.pro&&u.pro.until||0}),chats,servers:servers.map(g=>serverOut(g,u.id)),packs:userPacks(u),contacts:u.contacts||{},stars:u.stars||[],tz:TZ,ann:OPT().ann||null,
     users:[...ids].map(i=>pubUser(DB.users[i])).filter(Boolean)};
 };
 API['POST /api/profile']=(req,res,b,u)=>{
@@ -1078,27 +1093,6 @@ const aiRest=(k,ms)=>AI_REST.set(k,Date.now()+ms);
 /* fresh facts need Google Search; ordinary questions go without it (much faster) */
 const AI_FRESH=/сегодня|сейчас|вчера|завтра|новост|курс|погод|цен[аыу]|стоит|сколько стоит|расписан|счёт матча|счет матча|кто выиграл|последн|актуальн|202[4-9]|news|today|weather|price|latest|current/i;
 const AI_HARD=/реши|решени|задач|уравнен|интеграл|производн|докаж|вычисл|найди\s|физик|химия|формул|\bcode\b|код|ошибк|solve|prove|equation/i;
-/* Claude for everybody: each account has its own Claude answers per day (free / Pro); after them the free models answer.
-   People don't need any account or key of their own — the server's ANTHROPIC_API_KEY is used. AI_CLAUDE_ALL=0 — Claude only for Pro */
-const AI_CLAUDE_FREE=+(process.env.AI_CLAUDE_FREE||25),AI_CLAUDE_PRO=+(process.env.AI_CLAUDE_PRO||300);
-const claudeUsed=u=>(HITS.get('claude:'+u.id)||[]).filter(x=>now()-x<864e5).length;
-const claudeLeft=u=>Math.max(0,(isPro(u)?AI_CLAUDE_PRO:AI_CLAUDE_FREE)-claudeUsed(u));
-function claudeUse(u){const k='claude:'+u.id,a=(HITS.get(k)||[]).filter(x=>now()-x<864e5);a.push(now());HITS.set(k,a)}
-/* Anthropic Messages API, streamed */
-async function aiClaude(msgs,pic,sys,emit,signal,hard){
-  const ctl=new AbortController(),stop=()=>ctl.abort();if(signal)signal.addEventListener('abort',stop);
-  let first=setTimeout(stop,20000),got=false;const all=setTimeout(stop,120000);
-  try{
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-api-key':process.env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},
-      body:JSON.stringify({model:process.env.ANTHROPIC_MODEL||'claude-sonnet-5-5',max_tokens:hard?8000:3000,stream:true,system:sys,
-        messages:msgs.map((m,i)=>({role:m.r==='a'?'assistant':'user',content:pic&&i===msgs.length-1?[{type:'image',source:{type:'base64',media_type:pic[1],data:pic[2]}},{type:'text',text:m.t}]:m.t}))})});
-    if(!r.ok){if(r.status===429||r.status===529)aiRest('claude',30000);else if(r.status>=500)aiRest('claude',10000);else if(r.status===401||r.status===403)aiRest('claude',36e5);console.log('Claude',r.status);return false}
-    for await(const d of sseLines(r.body)){let j;try{j=JSON.parse(d)}catch(e){continue}
-      if(j.type==='content_block_delta'&&j.delta&&j.delta.type==='text_delta'&&j.delta.text){if(!got){got=true;clearTimeout(first)}emit(j.delta.text)}}
-    return got;
-  }catch(e){if(!got&&!(signal&&signal.aborted))aiRest('claude',5000);return got}
-  finally{clearTimeout(first);clearTimeout(all);if(signal)signal.removeEventListener('abort',stop)}
-}
 /* one streamed answer from any OpenAI-style service. Gives up quickly if the first words don't come */
 async function aiOpenAI(name,url,key,model,msgs,pic,sys,emit,signal){
   if(aiResting(name))return false;
@@ -1134,9 +1128,6 @@ async function aiAsk(u,b,onText,signal){
   const stopped=()=>signal&&signal.aborted;
   const q=msgs[msgs.length-1].t;
   const hard=!!pic||AI_HARD.test(q);
-  /* Claude (ANTHROPIC_API_KEY): the main assistant for everyone, with a personal daily limit */
-  if(process.env.ANTHROPIC_API_KEY&&(process.env.AI_CLAUDE_ALL!=='0'||isPro(u))&&claudeLeft(u)>0&&!aiResting('claude')){
-    await aiClaude(msgs,pic,sys+'\nТы — Claude, модель компании Anthropic, работаешь внутри Manasenger.',emit,signal,hard);if(got){claudeUse(u);return done('Claude')}if(stopped())return 'stop'}
   const key=process.env.GEMINI_API_KEY;
   if(key){
     const search=AI_FRESH.test(q);
@@ -1189,7 +1180,7 @@ async function aiStream(req,res,u){
   const ctl=new AbortController();res.on('close',()=>{if(!res.writableEnded)ctl.abort()});
   res.writeHead(200,Object.assign({'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Accel-Buffering':'no'},SEC));
   const line=o=>{if(!res.destroyed)res.write(JSON.stringify(o)+'\n')};
-  try{const by=await aiAsk(u,b,t=>line({d:t}),ctl.signal);line({end:1,by,left:process.env.ANTHROPIC_API_KEY?claudeLeft(u):undefined,max:isPro(u)?AI_CLAUDE_PRO:AI_CLAUDE_FREE})}
+  try{const by=await aiAsk(u,b,t=>line({d:t}),ctl.signal);line({end:1,by})}
   catch(e){line({error:e.code?e.message:'ИИ не ответил'});if(!e.code)console.error(e)}
   res.end();
 }
@@ -1225,8 +1216,10 @@ async function aiInChat(c,u,msg){
    Payment: PRO_PAY_URL — the payment page of your provider (Kaspi Pay, CloudPayments, Freedom Pay…); the login is added as ?user=…
    After payment the provider calls POST /api/pro/paid with {user, days, sig}, sig = HMAC-SHA256(PRO_SECRET, user+':'+days) in hex.
    Without a provider: promo codes made by the admin (POST /api/admin/procodes) or giving Pro by hand (POST /api/admin/pro). */
-const PRO_FEATURES=[['🖥','Управление компьютером друга','как AnyDesk прямо в звонке: мышь и клавиатура по демонстрации экрана'],
-  ['✦','Больше Claude','до '+AI_CLAUDE_PRO+' ответов Claude в день вместо '+AI_CLAUDE_FREE+' и 500 вопросов к ИИ вместо 40'],
+const PRO_FEATURES=[['🎮','Игры с друзьями','Уно, Дурак и Бункер в 3D по оригинальным правилам — создавайте комнаты, друзья заходят бесплатно'],
+  ['📊','Статистика чата','кто пишет больше, любимые эмодзи и слова, самый активный час, сколько дней вы общаетесь'],
+  ['🖥','Управление компьютером друга','как AnyDesk прямо в звонке: мышь и клавиатура по демонстрации экрана'],
+  ['🤖','Безлимитнее ИИ','500 вопросов к ИИ в день вместо '+(+(process.env.AI_FREE_DAY||40))+', ИИ видит фото и решает задачи'],
   ['📝','Голосовые в текст','расшифровка голосовых, кружков и видео с кратким пересказом'],
   ['⏪','Что я пропустил(а)','ИИ пересказывает непрочитанное в чате за пару секунд'],
   ['❄️','Заморозка серии','пропустили день — огонёк и Серийчик не пропадут (раз в неделю)'],
@@ -1248,11 +1241,10 @@ const fmtT=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' ₸';
 const proReqs=()=>OPT().proreq=OPT().proreq||[];
 const proReqOut=(r,full)=>{const x=DB.users[r.uid]||{};const o={id:r.id,days:r.days,price:r.price,ts:r.ts,st:r.st,why:r.why||'',img:r.img};
   if(full)Object.assign(o,{uid:r.uid,name:x.name||'?',username:x.username||'',avatar:x.avatar||'',color:x.color,note:r.note||'',pro:isPro(x),until:x.pro&&x.pro.until||0});return o};
-function proAdmins(o){for(const x of Object.values(DB.users))if(isAdmin(x))sendTo(x.id,o)}
+function proAdmins(o){for(const x of Object.values(DB.users))if(canAdm(x,'pay'))sendTo(x.id,o)}
 function proGive(u,days,src){const base=Math.max(now(),u.pro&&u.pro.until||0);u.pro={until:base+days*864e5,since:(u.pro&&u.pro.since)||now(),src};mark('u:'+u.id);broadcastUser(u);sendTo(u.id,{t:'pro',pro:proOut(u)})}
-const proOut=u=>({on:isPro(u),until:u.pro&&u.pro.until||0,admin:isAdmin(u)||undefined,ghost:!!u.ghost,price:process.env.PRO_PRICE||fmtT(PRO_PLANS[0].p)+' / месяц',kaspi:PRO_KASPI,kaspiName:PRO_KASPI_NAME,plans:PRO_PLANS.map(x=>({d:x.d,p:x.p,n:x.n,t:fmtT(x.p)})),req:(proReqs().filter(r=>r.uid===u.id).slice(-1).map(r=>proReqOut(r))[0])||null,pay:process.env.PRO_PAY_URL?process.env.PRO_PAY_URL+(process.env.PRO_PAY_URL.includes('?')?'&':'?')+'user='+encodeURIComponent(u.username):'',features:PRO_FEATURES});
+const proOut=u=>({on:isPro(u),until:u.pro&&u.pro.until||0,admin:isOwner(u)||undefined,ghost:!!u.ghost,price:process.env.PRO_PRICE||fmtT(PRO_PLANS[0].p)+' / месяц',kaspi:PRO_KASPI,kaspiName:PRO_KASPI_NAME,plans:PRO_PLANS.map(x=>({d:x.d,p:x.p,n:x.n,t:fmtT(x.p)})),req:(proReqs().filter(r=>r.uid===u.id).slice(-1).map(r=>proReqOut(r))[0])||null,pay:process.env.PRO_PAY_URL?process.env.PRO_PAY_URL+(process.env.PRO_PAY_URL.includes('?')?'&':'?')+'user='+encodeURIComponent(u.username):'',features:PRO_FEATURES});
 API['GET /api/pro']=(req,res,b,u)=>{need(u);return proOut(u)};
-API['GET /api/ai/left']=(req,res,b,u)=>{need(u);return {claude:!!process.env.ANTHROPIC_API_KEY,left:claudeLeft(u),max:isPro(u)?AI_CLAUDE_PRO:AI_CLAUDE_FREE,pro:isPro(u)}};
 API['POST /api/pro/receipt']=(req,res,b,u)=>{need(u);if(!limit('proreq:'+u.id,6,3600e3))throw E(429,'Слишком много заявок, попробуйте через час');
   const plan=PRO_PLANS.find(x=>x.d===(b&&b.days|0));if(!plan)throw E(400,'Выберите тариф');
   const img=cleanImg(b.img,true);if(!img)throw E(400,'Прикрепите скриншот чека об оплате');
@@ -1260,10 +1252,10 @@ API['POST /api/pro/receipt']=(req,res,b,u)=>{need(u);if(!limit('proreq:'+u.id,6,
   const r={id:'r'+rid(6),uid:u.id,days:plan.d,price:plan.p,img:putImg(img),note:String(b.note||'').slice(0,200),ts:now(),st:'wait'};
   L.push(r);while(L.length>400){const o=L.shift();if(o.img&&!L.some(x=>x.img===o.img))dropImg(o.img)}mark('o:main');
   const n=L.filter(x=>x.st==='wait').length;proAdmins({t:'proreq',n,from:u.name});
-  for(const x of Object.values(DB.users))if(isAdmin(x))pushTo(x.id,{type:'msg',tag:'proreq',title:'✦ Новая оплата Pro',body:`${u.name} (@${u.username}) — ${plan.n||plan.d+' дн.'}, ${fmtT(plan.p)}. Проверьте чек в админ-панели`,icon:'/icon-192.png'});
+  for(const x of Object.values(DB.users))if(canAdm(x,'pay'))pushTo(x.id,{type:'msg',tag:'proreq',title:'✦ Новая оплата Pro',body:`${u.name} (@${u.username}) — ${plan.n||plan.d+' дн.'}, ${fmtT(plan.p)}. Проверьте чек в админ-панели`,icon:'/icon-192.png'});
   return proOut(u)};
-API['GET /api/admin/proreq']=(req,res,b,u)=>{needAdmin(u);const L=proReqs();return {list:L.slice().reverse().slice(0,120).map(r=>proReqOut(r,true)),wait:L.filter(r=>r.st==='wait').length}};
-API['POST /api/admin/proreq']=(req,res,b,u)=>{needAdmin(u);const r=proReqs().find(x=>x.id===String(b&&b.id||''));if(!r)throw E(404,'Заявка не найдена');
+API['GET /api/admin/proreq']=(req,res,b,u)=>{needAdmin(u,'pay');const L=proReqs();return {list:L.slice().reverse().slice(0,120).map(r=>proReqOut(r,true)),wait:L.filter(r=>r.st==='wait').length}};
+API['POST /api/admin/proreq']=(req,res,b,u)=>{needAdmin(u,'pay');const r=proReqs().find(x=>x.id===String(b&&b.id||''));if(!r)throw E(404,'Заявка не найдена');
   if(r.st!=='wait')throw E(409,'Заявка уже обработана');const x=DB.users[r.uid];if(!x)throw E(404,'Нет пользователя');
   if(b.ok){const days=Math.min(3650,Math.max(1,b.days|0||r.days));r.st='ok';r.days=days;r.by=u.id;r.at=now();proGive(x,days,'kaspi');
     pushTo(x.id,{type:'msg',tag:'pro',title:'✦ Manasenger Pro включён',body:'Оплата подтверждена. Спасибо! Pro действует до '+new Date(x.pro.until).toLocaleDateString('ru-RU'),icon:'/icon-192.png'})}
@@ -1278,10 +1270,26 @@ API['POST /api/pro/paid']=(req,res,b)=>{const sec=process.env.PRO_SECRET;if(!sec
   const want=crypto.createHmac('sha256',sec).update(user+':'+days).digest('hex');
   if(sig.length!==want.length||!crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(want)))throw E(403,'Неверная подпись');
   const u=Object.values(DB.users).find(x=>x.username===user);if(!u)throw E(404,'Нет пользователя');proGive(u,days,'pay');return {ok:true,until:u.pro.until}};
-API['POST /api/admin/pro']=(req,res,b,u)=>{needAdmin(u);const x=DB.users[String(b&&b.userId||'')];if(!x)throw E(404,'Нет пользователя');
+API['POST /api/admin/pro']=(req,res,b,u)=>{needAdmin(u,'pro');const x=DB.users[String(b&&b.userId||'')];if(!x)throw E(404,'Нет пользователя');
   const days=b.days|0;if(days<=0){delete x.pro;mark('u:'+x.id);broadcastUser(x);sendTo(x.id,{t:'pro',pro:proOut(x)});return {ok:true}}proGive(x,Math.min(3650,days),'admin');return {ok:true,until:x.pro.until}};
-API['POST /api/admin/procodes']=(req,res,b,u)=>{needAdmin(u);const n=Math.min(50,Math.max(1,b&&b.n|0||1)),days=Math.min(400,Math.max(1,b&&b.days|0||30));
+API['POST /api/admin/procodes']=(req,res,b,u)=>{needAdmin(u,'pro');const n=Math.min(50,Math.max(1,b&&b.n|0||1)),days=Math.min(400,Math.max(1,b&&b.days|0||30));
   const C=OPT().procodes=OPT().procodes||{},out=[];for(let i=0;i<n;i++){const k='PRO-'+crypto.randomBytes(4).toString('hex').toUpperCase();C[k]={days,made:now()};out.push(k)}mark('o:main');return {codes:out,days}};
+/* Pro «Статистика чата»: who writes more, favourite emoji and words, the busiest hour */
+const STOP=new Set('это что как так все для его она они его мне меня тебя тебе тоже было быть если когда только уже еще ещё там тут вот она они мы вы ты он она оно нет да ну просто очень может можно надо будет есть был была были чтобы потому сейчас сегодня завтра вчера которые который короче вообще кстати типа блин'.split(' '));
+API['POST /api/chat/stats']=(req,res,b,u)=>{need(u);const c=DB.chats[String(b&&b.chat||'')];if(!c||!c.members.includes(u.id))throw E(404,'Чат не найден');
+  if(!isPro(u))throw E(402,'Статистика чата — в Manasenger Pro');
+  let tz=0;if(typeof b.tzo==='number'&&Math.abs(b.tzo)<=900)tz=-b.tzo*60e3;
+  const L=(DB.msgs[c.id]||[]).filter(m=>m.from&&!m.sys&&!m.del),by={},hours=Array(24).fill(0),emo={},words={},days=new Set();let photos=0,voices=0,videos=0,stickers=0,chars=0;
+  for(const m of L){by[m.from]=(by[m.from]||0)+1;const d=new Date(m.ts+tz);hours[d.getUTCHours()]++;days.add(Math.floor((m.ts+tz)/864e5));
+    if(m.img)photos++;if(m.sticker)stickers++;if(m.media){if(m.media.k==='voice')voices++;else videos++}
+    const t=String(m.text||'');chars+=t.length;for(const e of t.match(/\p{Extended_Pictographic}/gu)||[])emo[e]=(emo[e]||0)+1;
+    for(const w of t.toLowerCase().match(/[a-zа-яё]{4,}/g)||[])if(!STOP.has(w))words[w]=(words[w]||0)+1}
+  const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n);
+  let best=0,run=0,prev=null;for(const d of [...days].sort((a,b)=>a-b)){run=prev!=null&&d===prev+1?run+1:1;best=Math.max(best,run);prev=d}
+  return {total:L.length,first:L.length?L[0].ts:0,days:days.size,streak:best,photos,voices,videos,stickers,chars,
+    by:top(by,20).map(([id,n])=>({id,name:(DB.users[id]||{}).name||'Удалённый',n})),hours,emoji:top(emo,8),words:top(words,10)}};
+/* Игры с друзьями (Pro): Уно, Дурак, Бункер — rules and rooms live in games.js */
+const GAMES=require('./games.js')({API,E,need,sendTo,pushTo,DB,isPro,canAdm,now,limit,ONLINE});
 API['POST /api/pro/ghost']=(req,res,b,u)=>{need(u);if(!isPro(u)&&b.on)throw E(402,'Невидимка есть в Manasenger Pro');u.ghost=!!b.on;mark('u:'+u.id);broadcastUser(u);return proOut(u)};
 /* «Что я пропустила»: a short retelling of what is unread in a chat */
 API['POST /api/catchup']=async(req,res,b,u)=>{need(u);if(!isPro(u))throw E(402,'Пересказ непрочитанного есть в Manasenger Pro');
