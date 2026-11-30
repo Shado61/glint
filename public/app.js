@@ -173,12 +173,11 @@ function gameSet(v,why){
   if(was&&was.id!==v.id)S.gsel=null;
   if($('#gameScr')&&!$('#gameScr').hidden)gameDraw();else gamePill();
 }
-function gamePill(){let p=$('#gamePill');const v=S.game;
-  if(!v||($('#gameScr')&&!$('#gameScr').hidden)){if(p)p.remove();return}
-  if(!p){p=document.createElement('button');p.id='gamePill';p.className='game-pill glass pill';p.dataset.act='gshow';document.body.appendChild(p)}
-  const myTurn=v.st==='play'&&v.dl&&v.dl.who.includes(S.me.id);
-  p.innerHTML=`<span>${GAME_INFO[v.kind].e}</span><b>${esc(v.name)}</b>${myTurn?'<i>ваш ход</i>':v.st==='lobby'?'<i>ждём</i>':''}`;p.classList.toggle('hot',!!myTurn);
-}
+/* no floating game button over the chat any more: when it's your turn in a game you left, a short note appears — tap it to return */
+function gamePill(){const p=$('#gamePill');if(p)p.remove();const v=S.game;if(!v||($('#gameScr')&&!$('#gameScr').hidden))return;
+  const myTurn=v.st==='play'&&v.dl&&v.dl.who.includes(S.me.id),key=v.id+':'+(v.dl&&v.dl.at);
+  if(myTurn&&gamePill.k!==key){gamePill.k=key;const t=$('#toast');toast(`${(GAME_INFO[v.kind]||{}).e||'🎮'} Ваш ход в «${v.name}» — нажмите, чтобы вернуться`,6000);
+    if(t){t.style.pointerEvents='auto';t.onclick=()=>{t.onclick=null;t.style.pointerEvents='';t.classList.remove('on');gameOpen()};setTimeout(()=>{t.onclick=null;t.style.pointerEvents=''},6000)}}}
 async function gameOpen(v){
   if(v)S.game=v;if(!S.game)return;closeLayer();
   let scr=$('#gameScr');
@@ -582,8 +581,28 @@ function avatar(u,size='',dot=true){
   if(!u)return `<span class="ava ${size}">?</span>`;
   /* Manasenger Pro: a glowing ring around the avatar and an emoji status in the corner */
   const ring=u.pro&&!u.bot&&store.get('proRing','on')!=='off';
-  return `<span class="ava ${size} ${ring?'pro-ring':''}" style="--c:${esc(u.color||'#5b8cff')}${ring&&u.ring?';--ring:'+ringBg(u.ring):''}">${u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?`<i class="emo">${esc(u.emo)}</i>`:''}</span>`;
+  return `<span class="ava ${size} ${ring?'pro-ring':''}" style="--c:${esc(u.color||'#5b8cff')}${ring&&u.ring?';--ring:'+ringBg(u.ring):''}">${u.avatarVid&&(size==='xl'||size==='l')?`<video src="${esc(u.avatarVid)}" poster="${esc(u.avatar||'')}" autoplay loop muted playsinline preload="metadata"></video>`:u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?`<i class="emo">${esc(u.emo)}</i>`:''}</span>`;
 }
+/* ---------- Pro: a video avatar of any length; a banner at the top of the profile ---------- */
+function profTop(u){return u.banner?`<div class="pf-banner" style="background-image:url('${esc(u.banner)}')"></div>`:''}
+async function videoPoster(file){const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=URL.createObjectURL(file);
+  try{await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(new Error('Не получилось открыть видео'))});v.currentTime=Math.min(.5,(v.duration||1)/3);await new Promise(ok=>{v.onseeked=ok;setTimeout(ok,1500)});
+    const S2=320,c=document.createElement('canvas');c.width=c.height=S2;const k=Math.max(S2/v.videoWidth,S2/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;
+    c.getContext('2d').drawImage(v,(S2-w)/2,(S2-h)/2,w,h);return {poster:c.toDataURL('image/jpeg',.82),dur:v.duration||0}}finally{URL.revokeObjectURL(v.src)}}
+function pickVideoAva(){if(!S.me.pro){proSheet('Видео-аватарка любой длины — в Manasenger Pro');return}
+  const f=document.createElement('input');f.type='file';f.accept='video/*';f.onchange=async()=>{const x=f.files[0];if(!x)return;
+    if(x.size>98e6)return toast('Видео больше 100 МБ — выберите покороче или сожмите');
+    const tt=toast('Загружаем видео-аватарку…',60000);
+    try{const {poster}=await videoPoster(x);
+      const r=await fetch('/api/upload?kind=video',{method:'POST',credentials:'same-origin',headers:{'Content-Type':x.type||'video/mp4'},body:x});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Не получилось загрузить');
+      const p=await api('/api/profile',{avatarVid:{url:j.url,poster}});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);renderSide();closeLayer();toast('🎬 Видео-аватарка готова')}
+    catch(e){toast(e.message)}};f.click()}
+function pickBanner(){const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=async()=>{const x=f.files[0];if(!x)return;
+  try{let d;if(/gif/.test(x.type)){if(!S.me.pro){proSheet('Анимированный баннер — в Manasenger Pro');return}if(x.size>1.5e6)return toast('GIF-баннер — до 1,5 МБ');
+      d=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(x)})}
+    else{const u=URL.createObjectURL(x);d=await picScale(u,1600,.84);URL.revokeObjectURL(u);if(!d)return toast('Не получилось открыть картинку')}
+    const p=await api('/api/profile',{banner:d});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);closeLayer();settingsSheet();toast('🖼 Баннер обновлён')}
+  catch(e){toast(e.message)}};f.click()}
 function chatAvatar(c,size){
   if(c.type==='dm')return avatar(peerOf(c),size);
   if(c.type==='self')return `<span class="ava ${size} self">${ic('book')}</span>`;
@@ -989,7 +1008,7 @@ async function saveContact(id){
 }
 function contactSheet(id){
   const u=S.users[id];if(!u)return;
-  sheet(`<div class="prof">${avatar(u,'xl')}<h3>${esc(nm(u))}</h3><small>${nm(u)!==u.name?esc(u.name)+' · ':''}@${esc(u.username||'')} · ${esc(seen(u))}</small>${u.bio?`<p style="margin:8px 0 0">${esc(u.bio)}</p>`:''}</div>
+  sheet(`${profTop(u)}<div class="prof ${u.banner?'has-bn':''}">${avatar(u,'xl')}<h3>${esc(nm(u))}</h3><small>${nm(u)!==u.name?esc(u.name)+' · ':''}@${esc(u.username||'')} · ${esc(seen(u))}</small>${u.bio?`<p style="margin:8px 0 0">${esc(u.bio)}</p>`:''}</div>
     <div class="btns" style="justify-content:center"><button class="gbtn" data-act="dm" data-id="${u.id}">${ic('chats')}Написать</button><button class="gbtn" data-act="callid" data-id="${u.id}" data-k="audio">${ic('phone')}</button><button class="gbtn" data-act="callid" data-id="${u.id}" data-k="video">${ic('video')}</button><button class="gbtn" data-act="editcontact" data-id="${u.id}">${ic('edit')}</button></div>`);
 }
 let qT;async function searchUsers(){
@@ -1402,7 +1421,7 @@ function aiHTML(){return `<div class="ai-box"><div class="ai-msgs" id="aimsgs">$
 function picScale(src,max,q){return new Promise(ok=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');
   c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',q))};im.onerror=()=>ok(null);im.src=src})}
 function aiFile(f){if(!f||!/^image\//.test(f.type))return;const u=URL.createObjectURL(f);
-  picScale(u,1280,.82).then(d=>{URL.revokeObjectURL(u);if(!d)return toast('Не получилось открыть фото');AIimg=d;aiRe();const q=$('#aiq');q&&q.focus()})}
+  picScale(u,1024,.8).then(d=>{URL.revokeObjectURL(u);if(!d)return toast(/hei[cf]/i.test(f.type||f.name)?'Этот формат фото (HEIC) здесь не открывается — сделайте скриншот фото и прикрепите его':'Не получилось открыть фото');AIimg=d;aiRe();const q=$('#aiq');q&&q.focus()})}
 function aiRe(){const o=$('#aiq'),v=o?o.value:'';renderSide();const q=$('#aiq');if(q&&v)q.value=v;aiDraw()}
 function aiDraw(live){const b=$('#aimsgs');if(!b)return;
   /* while the answer is being written only that one bubble is redrawn, not the whole conversation */
@@ -1840,7 +1859,7 @@ function infoSheet(){
   if(c.type==='channel'){const g=S.servers[c.server];if(g)serverSheet(g);return}
   if(c.type==='self'){starredSheet();return}
   if(c.type==='dm'){const u=peerOf(c),saved=!!S.contacts[u.id];
-    sheet(`<div class="prof">${avatar(u,'xl')}<h3>${esc(nm(u))}</h3><small>${saved&&nm(u)!==u.name?esc(u.name)+' · ':''}@${esc(u.username)} · ${esc(seen(u))}</small>${u.bio?`<p style="margin:8px 0 0">${esc(u.bio)}</p>`:''}
+    sheet(`${profTop(u)}<div class="prof ${u.banner?'has-bn':''}">${avatar(u,'xl')}<h3>${esc(nm(u))}</h3><small>${saved&&nm(u)!==u.name?esc(u.name)+' · ':''}@${esc(u.username)} · ${esc(seen(u))}</small>${u.bio?`<p style="margin:8px 0 0">${esc(u.bio)}</p>`:''}
       ${c.streak&&c.streak.n>=3?`<p class="fire-note">${fire(c,true)}<br>${c.streak.today?`Вы общаетесь ${c.streak.n} дн. подряд`:'Напишите друг другу сегодня, иначе огонёк погаснет'}</p>`:`<p class="fire-note dim">Общайтесь 3 дня подряд — и появится огонёк 🔥</p>`}
       ${c.pet?`<button class="gbtn" style="margin-top:10px" data-act="pet">🥚 ${esc(c.pet.name||'Серийчик')} — открыть питомца</button>`:`<p class="fire-note dim">Напишите друг другу сегодня — появится ваш питомец Серийчик 🥚</p>`}</div>
       <div class="btns" style="justify-content:center"><button class="gbtn" data-act="call" data-k="audio">${ic('phone')}Звонок</button><button class="gbtn" data-act="call" data-k="video">${ic('video')}Видео</button>
@@ -1946,7 +1965,8 @@ function showAnn(a){
 function settingsSheet(){
   const me=S.me,th=store.get('theme','auto'),w=store.get('wall','slate');
   const np='Notification' in window?Notification.permission:'unsupported';
-  sheet(`<div class="prof"><button data-act="ava" title="Сменить аватарку" aria-label="Сменить аватарку">${avatar(me,'xl',false)}</button><div class="btns" style="justify-content:center;margin:4px 0 0"><button class="gbtn" data-act="ava">${ic('image')}Сменить аватарку</button>${me.avatar?`<button class="gbtn" data-act="avadel">Убрать</button>`:''}</div></div>
+  sheet(`${profTop(me)}<div class="prof ${me.banner?'has-bn':''}"><button data-act="ava" title="Сменить аватарку" aria-label="Сменить аватарку">${avatar(me,'xl',false)}</button><div class="btns" style="justify-content:center;margin:4px 0 0;flex-wrap:wrap"><button class="gbtn" data-act="ava">${ic('image')}Сменить аватарку</button><button class="gbtn" data-act="avavid">🎬 Видео-аватарка${me.pro?'':' ✦'}</button>${me.avatar?`<button class="gbtn" data-act="avadel">Убрать</button>`:''}</div>
+    <div class="btns" style="justify-content:center;margin:4px 0 0"><button class="gbtn" data-act="banner">🖼 ${me.banner?'Сменить баннер':'Поставить баннер'}</button>${me.banner?'<button class="gbtn" data-act="bannerdel">Убрать баннер</button>':''}</div></div>
     <label class="field"><span>Имя</span><input class="input" id="pname" maxlength="40" value="${esc(me.name)}"></label>
     <label class="field"><span>О себе</span><input class="input" id="pbio" maxlength="140" value="${esc(me.bio||'')}" placeholder="Пара слов о себе"></label>
     <div class="set-row"><span class="mid"><b>Логин</b><small>@${esc(me.username)} — по нему тебя находят</small></span><button class="gbtn" data-act="copyname">${ic('copy')}</button></div>
@@ -4387,6 +4407,9 @@ document.addEventListener('click',async e=>{
     case 'doinstall':if(deferredInstall){deferredInstall.prompt();deferredInstall=null}closeLayer();break;
     case 'copyname':try{await navigator.clipboard.writeText('@'+S.me.username);toast('Логин скопирован')}catch(err){}break;
     case 'ava':S.avaTarget=null;pickImage(f=>imageEditor(f,'avatar'));break;
+    case 'avavid':closeLayer();pickVideoAva();break;
+    case 'banner':pickBanner();break;
+    case 'bannerdel':{try{const p=await api('/api/profile',{banner:''});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);delete S.me.banner;closeLayer();toast('Баннер убран')}catch(err){toast(err.message)}break}
     case 'grava':S.avaTarget={chat:S.cur};pickImage(f=>imageEditor(f,'avatar'));break;
     case 'gravadel':try{const r=await api('/api/chats/avatar',{chat:S.cur,img:''});S.chats[r.chat.id]=Object.assign(S.chats[r.chat.id],r.chat);delete S.chats[r.chat.id].avatar;closeLayer();renderSide();renderMain()}catch(err){toast(err.message)}break;
     case 'srvava':S.avaTarget={server:id};pickImage(f=>imageEditor(f,'avatar'));break;

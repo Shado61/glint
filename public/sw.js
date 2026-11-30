@@ -3,7 +3,7 @@
    - The page itself is always asked from the server first (that is how a new version arrives), the saved copy only offline.
    - Pictures (/img/…) and the mask library never change: kept and shown instantly.
    - Push: message and call notifications even when Manasenger is closed. */
-const V='manasenger-v8',APP='mn-app',IMG='mn-img';
+const V='manasenger-v9',APP='mn-app',IMG='mn-img';
 self.addEventListener('install',e=>{self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>![V,APP,IMG].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 async function trim(name,max){const c=await caches.open(name),ks=await c.keys();if(ks.length>max)for(const k of ks.slice(0,ks.length-Math.round(max*.8)))await c.delete(k)}
@@ -13,8 +13,13 @@ self.addEventListener('fetch',e=>{
   if(r.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/')||u.pathname.startsWith('/media/')||u.pathname.startsWith('/once/')||u.pathname==='/ws'||r.headers.has('range'))return;
   if(u.pathname.startsWith('/img/')||u.pathname.startsWith('/vendor/'))return e.respondWith(keep(IMG,600)(r));
   if(u.searchParams.has('v')||u.pathname.startsWith('/chunks/'))return e.respondWith(keep(APP,40)(r));
-  e.respondWith(fetch(r,{cache:'no-store'}).then(res=>{if(res.ok){const c=res.clone();caches.open(V).then(x=>x.put(r,c))}return res})
-    .catch(()=>caches.match(r).then(x=>x||caches.match('/'))));
+  /* the page: fresh from the server, but if the network is slow (more than 3.5 s) the saved copy opens at once —
+     the app never hangs on a white screen; the fresh page is saved meanwhile and the app updates itself */
+  const net=fetch(r,{cache:'no-store'}).then(res=>{if(res.ok){const c=res.clone();caches.open(V).then(x=>x.put(r,c))}return res});
+  const saved=()=>caches.match(r).then(x=>x||(r.mode==='navigate'?caches.match('/'):null));
+  e.respondWith(new Promise(ok=>{let done=false;const fin=x=>{if(!done&&x){done=true;ok(x)}};
+    const t=setTimeout(()=>saved().then(fin),3500);
+    net.then(x=>{clearTimeout(t);fin(x)}).catch(()=>{clearTimeout(t);saved().then(x=>fin(x||Response.error()))})}));
 });
 
 /* ---------- notifications ---------- */

@@ -80,7 +80,7 @@ const COLORS=['#5b8cff','#a35bff','#ff5b9c','#ff8f3d','#26c6a6','#3dbbff','#f2c9
 function hashPass(p,salt=crypto.randomBytes(16).toString('hex')){return {salt,hash:crypto.scryptSync(p,salt,64).toString('hex')}}
 function checkPass(p,rec){const h=crypto.scryptSync(p,rec.salt,64);return crypto.timingSafeEqual(h,Buffer.from(rec.hash,'hex'))}
 const ghost=u=>!!(u&&u.ghost&&isPro(u)); /* Pro «невидимка»: others don't see online, last seen and read marks */
-const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,emo:isPro(u)&&u.emo||undefined,ring:isPro(u)&&u.ring||undefined,bot:u.bot||undefined});
+const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,emo:isPro(u)&&u.emo||undefined,ring:isPro(u)&&u.ring||undefined,avatarVid:isPro(u)&&u.avatarVid||undefined,banner:u.banner||undefined,bot:u.bot||undefined});
 /* message styles: a colour and a frame for your messages, seen by everyone */
 const BUBBLE_STYLES=['','ocean','sunset','grape','mint','candy','lava','neon','galaxy','gold','night','cloud','comic'];
 const BUBBLE_FRAMES=['','hearts','stars','flowers','crown','cat','fire','snow','music','butterfly','lace','rainbow'];
@@ -484,7 +484,19 @@ API['POST /api/profile']=(req,res,b,u)=>{
   if(b.emo!==undefined){const e=String(b.emo||'').trim();if(e&&!isPro(u))throw E(402,'Эмодзи-статус есть в Manasenger Pro');
     if(e&&(e.length>16||/[\p{L}\p{N}<>&"']/u.test(e)||!/\p{Extended_Pictographic}/u.test(e)))throw E(400,'Нужен один эмодзи');u.emo=e}
   if(b.avatar!==undefined){const gif=String(b.avatar||'').startsWith('data:image/gif');if(gif&&!isPro(u))throw E(402,'Анимированная аватарка — в Manasenger Pro');
-    const a=cleanImg(b.avatar,gif);if(a.length>(gif?2.1e6:300e3))throw E(413,'Аватар слишком большой');u.avatar=a?putImg(a):''}
+    const a=cleanImg(b.avatar,gif);if(a.length>(gif?2.1e6:300e3))throw E(413,'Аватар слишком большой');u.avatar=a?putImg(a):'';
+    if(u.avatarVid){const old=u.avatarVid.slice(7);delete u.avatarVid;mediaDelete(old)}}
+  /* Pro: a video avatar of any length (an uploaded video + its first frame as the picture for lists) */
+  if(b.avatarVid!==undefined){const old=u.avatarVid?u.avatarVid.slice(7):null;
+    if(!b.avatarVid){delete u.avatarVid}
+    else{if(!isPro(u))throw E(402,'Видео-аватарка — в Manasenger Pro');const id=String(b.avatarVid.url||'').replace(/^\/media\//,''),m=DB.media[id];
+      if(!m||m.owner!==u.id||m.kind!=='video')throw E(400,'Видео не найдено');const pi=cleanImg(b.avatarVid.poster);if(!pi||pi.length>400e3)throw E(400,'Нужна картинка из видео');
+      u.avatar=putImg(pi);u.avatarVid='/media/'+id;m.keep=1;mark('x:'+id)}
+    if(old&&('/media/'+old)!==u.avatarVid)mediaDelete(old)}
+  /* a banner at the top of the profile: a picture for everybody, an animated GIF with Pro */
+  if(b.banner!==undefined){if(!b.banner)delete u.banner;
+    else{const gif=String(b.banner).startsWith('data:image/gif');if(gif&&!isPro(u))throw E(402,'Анимированный баннер — в Manasenger Pro');
+      const bn=cleanImg(b.banner,true);if(!bn||bn.length>(gif?2.2e6:1.1e6))throw E(413,'Баннер слишком большой');u.banner=putImg(bn)}}
   /* Pro: the colour of the ring around the avatar — a ready style or your own colour */
   if(b.ring!==undefined){const r2=String(b.ring||'');if(r2&&!isPro(u))throw E(402,'Цвет обводки — в Manasenger Pro');
     if(r2&&!/^(rainbow|gold|fire|ice|neon|emerald|violet|sunset|mono|#[0-9a-fA-F]{6})$/.test(r2))throw E(400,'Нет такого цвета');u.ring=r2||undefined}
@@ -1103,7 +1115,7 @@ const AI_HARD=/реши|решени|задач|уравнен|интеграл|
 async function aiOpenAI(name,url,key,model,msgs,pic,sys,emit,signal){
   if(aiResting(name))return false;
   const ctl=new AbortController(),stop=()=>ctl.abort();if(signal)signal.addEventListener('abort',stop);
-  let first=setTimeout(stop,12000),got=false;const all=setTimeout(stop,90000);
+  let first=setTimeout(stop,pic?40000:12000),got=false;const all=setTimeout(stop,90000);
   try{
     const h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;
     const r=await fetch(url,{method:'POST',headers:h,signal:ctl.signal,body:JSON.stringify({model,stream:true,temperature:.7,max_tokens:3000,
@@ -1161,15 +1173,20 @@ async function aiAsk(u,b,onText,signal){
   if(stopped())return 'stop';
   if(process.env.GROQ_API_KEY&&await aiOpenAI('groq','https://api.groq.com/openai/v1/chat/completions',process.env.GROQ_API_KEY,pic?'meta-llama/llama-4-scout-17b-16e-instruct':(process.env.GROQ_MODEL||'llama-3.3-70b-versatile'),msgs,pic,sys,emit,signal))return done('Groq');
   if(stopped())return 'stop';
-  if(await aiOpenAI('llm7','https://api.llm7.io/v1/chat/completions',process.env.LLM7_TOKEN||'unused',process.env.LLM7_MODEL||'default',msgs,pic,sys,emit,signal))return done('LLM7');
-  if(stopped())return 'stop';
   const pk=process.env.POLLINATIONS_KEY;
+  /* a photo: first the free model that can see pictures */
+  if(pic&&await aiOpenAI('poll',pk?'https://gen.pollinations.ai/v1/chat/completions':'https://text.pollinations.ai/openai',pk||'','openai',msgs,pic,sys,emit,signal))return done('Pollinations');
+  if(stopped())return 'stop';
+  if(await aiOpenAI('llm7','https://api.llm7.io/v1/chat/completions',process.env.LLM7_TOKEN||'unused',pic?(process.env.LLM7_VISION||'gpt-4o-mini'):(process.env.LLM7_MODEL||'default'),msgs,pic,sys,emit,signal))return done('LLM7');
+  if(stopped())return 'stop';
   if(await aiOpenAI('poll',pk?'https://gen.pollinations.ai/v1/chat/completions':'https://text.pollinations.ai/openai',pk||'','openai',msgs,pic,sys,emit,signal))return done('Pollinations');
   if(stopped())return 'stop';
   /* everything was busy: one more try at the free ones that were resting the shortest */
   AI_REST.delete('llm7');AI_REST.delete('poll');
   if(await aiOpenAI('llm7','https://api.llm7.io/v1/chat/completions',process.env.LLM7_TOKEN||'unused',process.env.LLM7_MODEL||'default',msgs,pic,sys,emit,signal))return done('LLM7');
   if(stopped())return 'stop';
+  if(pic){console.log('AI: no model could read the photo',key?'(Gemini answered nothing)':'(no GEMINI_API_KEY)');
+    throw E(503,!key&&isOwner(u)?'Фото не разобрал ни один бесплатный ИИ. Чтобы ИИ надёжно понимал фото, добавьте в Render бесплатный ключ GEMINI_API_KEY (aistudio.google.com)':'Сейчас ИИ не смог посмотреть фото. Попробуйте ещё раз через минуту')}
   throw E(503,'ИИ сейчас перегружен. Попробуйте ещё раз через полминуты');
 }
 API['POST /api/ai']=async(req,res,b,u)=>{
@@ -1236,7 +1253,8 @@ const PRO_FEATURES=[['🎮','Игры с друзьями','Уно, Дурак, 
   ['👻','Невидимка','никто не видит, что вы в сети, когда были и прочитали ли сообщение'],
   ['🌈','Сияющая аватарка','переливающееся кольцо вокруг аватарки любого цвета — готовые стили или свой цвет'],
   ['🎞','Анимированные стикеры','делайте стикеры из своих видео и GIF — кусочек до 3 секунд, круг, скругление или квадрат'],
-  ['🌀','Живая аватарка','анимированная аватарка из видео или GIF'],
+  ['🌀','Живая аватарка','анимированная аватарка из GIF или видео-аватарка любой длины'],
+  ['🖼','Анимированный баннер','GIF-баннер в профиле (обычный баннер — для всех)'],
   ['😎','Эмодзи-статус','свой эмодзи на аватарке рядом с именем'],
   ['🌌','Живые обои','медленно переливающиеся обои для чатов'],
   ['🎆','Эффекты Серийчика','салют, галактика и орбита в 3D, редкие окраски, материалы и наряды'],

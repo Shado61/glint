@@ -1567,3 +1567,7 @@ body.in-game .mini-call{z-index:46}
 .bot-lv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:6px 0 10px}
 .bot-lv button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border-radius:16px;background:rgba(127,127,127,.12);color:inherit;text-align:left;border:2px solid transparent}
 .bot-lv button:active{border-color:var(--accent,#5b8cff)}.bot-lv b{font-size:20px}.bot-lv span{font-weight:700;font-size:13px}.bot-lv small{opacity:.7;font-size:11.5px;line-height:1.3}
+/* profile banner and video avatars */
+.pf-banner{height:120px;margin:-6px -16px 0;border-radius:22px 22px 0 0;background:#2a3145 center/cover no-repeat}
+.prof.has-bn{margin-top:-52px}.prof.has-bn>.ava,.prof.has-bn>button>.ava{box-shadow:0 0 0 4px var(--bg2,#141a2b)}
+.ava video{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
