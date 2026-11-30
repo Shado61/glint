@@ -111,13 +111,13 @@ function proDraw(why){
   b.innerHTML=`${why?`<p class="hint pro-why">${esc(why)}</p>`:''}
     <div class="pro-hero ${P.on?'on':''}"><span class="pro-gem">✦</span><b>${P.on?'Pro активен':'Больше возможностей'}</b><small>${P.on?(P.admin?'У администратора Pro всегда':'до '+proDate(P.until)):'от '+esc(P.price)}</small></div>
     ${P.on?`<div class="section-t set-sec">Настройки Pro</div>
-      <div class="set-row"><span class="mid"><b>👻 Невидимка</b><small>Скрыть «в сети», время захода и прочтения</small></span><button class="sw ${P.ghost?'on':''}" data-act="proghost" aria-label="Невидимка"><i></i></button></div>
-      <div class="set-row"><span class="mid"><b>🌈 Сияющие аватарки</b><small>Показывать кольцо Pro у аватарок на этом устройстве</small></span><button class="sw ${store.get('proRing','on')!=='off'?'on':''}" data-act="proring" aria-label="Кольцо Pro"><i></i></button></div>
+      <div class="set-row"><span class="mid"><b>Невидимка</b><small>Скрыть «в сети», время захода и прочтения</small></span><button class="sw ${P.ghost?'on':''}" data-act="proghost" aria-label="Невидимка"><i></i></button></div>
+      <div class="set-row"><span class="mid"><b>Сияющие аватарки</b><small>Показывать кольцо Pro у аватарок на этом устройстве</small></span><button class="sw ${store.get('proRing','on')!=='off'?'on':''}" data-act="proring" aria-label="Кольцо Pro"><i></i></button></div>
       <div class="set-row col"><span class="mid"><b>🎨 Цвет обводки аватарки</b><small>Видят все, у кого вы в чатах</small></span>
         <span class="ring-pick">${Object.keys(RINGS).map(k=>`<button class="${(S.me.ring||'rainbow')===k?'on':''}" style="--ring:${ringBg(k)}" data-act="proringc" data-v="${k==='rainbow'?'':k}" title="${RINGN[k]}" aria-label="${RINGN[k]}"></button>`).join('')}<label class="ring-own ${/^#/.test(S.me.ring||'')?'on':''}" title="Свой цвет" style="--ring:${ringBg(/^#/.test(S.me.ring||'')?S.me.ring:'#ff6a00')}"><input type="color" id="ringOwn" value="${/^#/.test(S.me.ring||'')?S.me.ring:'#ff6a00'}"></label></span></div>
-      <div class="set-row"><span class="mid"><b>🌀 Живая аватарка</b><small>Из своего видео или GIF</small></span><button class="gbtn" data-act="avaanim">Выбрать</button></div>
-      <div class="set-row"><span class="mid"><b>🎞 Анимированные стикеры</b><small>Из видео или GIF — в ваш набор</small></span><button class="gbtn" data-act="stkanim">Создать</button></div>
-      <div class="set-row"><span class="mid"><b>😎 Эмодзи-статус</b><small>Виден всем на вашей аватарке</small></span><span class="pro-emo">${['','🔥','😎','💜','🎮','📚','🌙','⚡','🌸','👑'].map(e=>`<button class="${(S.me.emo||'')===e?'on':''}" data-act="proemo" data-v="${e}" aria-label="${e||'Без статуса'}">${e||'✕'}</button>`).join('')}</span></div>`:''}
+      <div class="set-row"><span class="mid"><b>Живая аватарка</b><small>Из своего видео или GIF</small></span><button class="gbtn" data-act="avaanim">Выбрать</button></div>
+      <div class="set-row"><span class="mid"><b>Анимированные стикеры</b><small>Из видео или GIF — в ваш набор</small></span><button class="gbtn" data-act="stkanim">Создать</button></div>
+      <div class="set-row"><span class="mid"><b>Статус</b><small>Любой эмодзи или ваш стикер на аватарке + текст</small></span><button class="gbtn" data-act="status">Выбрать</button></div>`:''}
     <div class="section-t set-sec">Что даёт Pro</div>
     <div class="pro-list">${P.features.map(([e,t,d])=>`<div class="pro-f"><span class="pe">${e}</span><span class="mid"><b>${esc(t)}</b><small>${esc(d)}</small></span></div>`).join('')}</div>
     ${buy}
@@ -158,7 +158,7 @@ function gamesSheet(){
     ${v?`<button class="row g-back" data-act="gshow"><span class="adm-ic">${GAME_INFO[v.kind].e}</span><span class="mid"><span class="nm">Вернуться в игру «${esc(v.name)}»</span><span class="sub"><span class="lm">Комната ${esc(v.id)} · ${v.players.length} игр.</span></span></span><span class="adm-chev">›</span></button>`:''}
     <p class="hint">${S.me.pro?'Создайте комнату и позовите друзей — им Pro не нужен, присоединиться может любой.':'Создавать комнаты можно с ✦ Manasenger Pro. Присоединиться к игре друга можно бесплатно — по приглашению или коду.'}</p>
     <div class="g-list">${Object.entries(GAME_INFO).map(([k,g])=>`<div class="g-card gk-${k}"><div class="g-ico">${g.e}</div><div class="mid"><b>${g.n}</b><small>${g.p}</small><p>${g.d}</p></div>
-      <span class="g-cbtns"><button class="gbtn primary" data-act="gnew" data-v="${k}">${S.me.pro?'Создать':'✦ Создать'}</button>${G_BOTK.has(k)?`<button class="gbtn" data-act="gbotq" data-v="${k}">🤖 С ботом</button>`:''}</span></div>`).join('')}</div>
+      <span class="g-cbtns"><button class="gbtn primary" data-act="gnew" data-v="${k}">${S.me.pro?'Создать':'✦ Создать'}</button>${G_BOTK.has(k)?`<button class="gbtn" data-act="gbotq" data-v="${k}">С ботом</button>`:''}</span></div>`).join('')}</div>
     <button class="row g-back" data-act="gstats"><span class="adm-ic">🏆</span><span class="mid"><span class="nm">Моя игровая статистика${S.me.pro?'':' ✦'}</span><span class="sub"><span class="lm">Партии, победы и процент побед по каждой игре</span></span></span><span class="adm-chev">›</span></button>
     <div class="section-t set-sec">Войти по коду</div>
     <div class="map-find pro-code"><input class="input" id="gcode" placeholder="Код комнаты, напр. K7P2Q" autocomplete="off" autocapitalize="characters" maxlength="5"><button class="gbtn" data-act="gjoin">Войти</button></div>`);
@@ -206,7 +206,7 @@ function gMenuSheet(){const v=S.game;if(!v)return;sheet(`<h2>${GAME_INFO[v.kind]
       <div class="adm-acts">${v.st==='lobby'?'<button class="row" data-act="ginv"><span class="adm-ic">➕</span><span class="mid"><span class="nm">Пригласить друзей</span></span></button>':''}
       <button class="row" data-act="grules"><span class="adm-ic">📖</span><span class="mid"><span class="nm">Правила</span></span></button>
       <button class="row" data-act="gsnd"><span class="adm-ic">🔊</span><span class="mid"><span class="nm">Звуки: ${store.get('gsnd','on')==='off'?'выключены':'включены'}</span></span></button>
-      <div class="set-row"><span class="mid"><b>🎨 Графика</b><small>${G3?['Экономная','Обычная','Высокая'][G3.level()]+' сейчас':'Без 3D'}</small></span></div><div class="seg">${[['auto','Авто'],['low','Эконом'],['mid','Обычная'],['high','Высокая'],['off','Без 3D']].map(([k,n])=>`<button class="${store.get('gq','auto')===k?'on':''}" data-act="gq" data-v="${k}">${n}</button>`).join('')}</div>
+      <div class="set-row"><span class="mid"><b>Графика</b><small>${G3?['Экономная','Обычная','Высокая'][G3.level()]+' сейчас':'Без 3D'}</small></span></div><div class="seg">${[['auto','Авто'],['low','Эконом'],['mid','Обычная'],['high','Высокая'],['off','Без 3D']].map(([k,n])=>`<button class="${store.get('gq','auto')===k?'on':''}" data-act="gq" data-v="${k}">${n}</button>`).join('')}</div>
       <button class="row" data-act="gview"><span class="adm-ic">${G3?'▦':'🧊'}</span><span class="mid"><span class="nm">${G3?'Играть в 2D (плоская доска)':'Играть в 3D'}</span><span class="sub"><span class="lm">Запоминается для «${esc(GAME_INFO[v.kind].n)}»</span></span></span></button>
       ${v.kind==='chess'||v.kind==='checkers'?cbStyleSheet():''}
       ${v.host===S.me.id?'<button class="row bad" data-act="gend"><span class="adm-ic">⏹</span><span class="mid"><span class="nm">Завершить игру для всех</span></span></button>':''}
@@ -311,7 +311,7 @@ function gDuelEnd(v,g){const me=S.me.id,w=g.win;return `<div class="g-panel g-en
 function gDuel(v,g){
   if(v.st==='end')return gDuelEnd(v,g);const me=S.me.id,mi=g.p.indexOf(me),my=g.p[g.turn]===me;let st,acts='';
   if(v.kind==='sea'&&g.phase==='place'){st=g.ready[me]?'Ждём соперника…':'Расставьте флот: «Перемешать» — новая расстановка';
-    if(!g.ready[me])acts=`<button class="gbtn" data-act="gact" data-v="shuffle">🔀 Перемешать</button><button class="gbtn primary" data-act="gact" data-v="ready">⚓ Готов</button>`;
+    if(!g.ready[me])acts=`<button class="gbtn" data-act="gact" data-v="shuffle">Перемешать</button><button class="gbtn primary" data-act="gact" data-v="ready">Готов</button>`;
     return `<div class="g-status ${g.ready[me]?'':'my'}"><b>${st}</b><small>4-палубный, 2 × 3, 3 × 2, 4 × 1 — корабли не касаются</small></div><div class="g-acts">${acts}</div>`}
   const side=mi>=0?SIDE[v.kind][mi]:'';
   st=my?(v.kind==='sea'?'Ваш выстрел — нажмите клетку на поле соперника':(v.kind==='checkers'||v.kind==='chess')?(S.gsel?'Куда пойти? Нажмите подсвеченную клетку':'Ваш ход — выберите фигуру'):'Ваш ход'):`Ходит ${esc(gName(g.p[g.turn]))}`;
@@ -320,9 +320,9 @@ function gDuel(v,g){
   let info='';if(v.kind==='reversi')info=`⚫ ${g.count[0]} : ${g.count[1]} ⚪`;if(v.kind==='sea')info=`кораблей: у вас ${g.left[me]||0}, у соперника ${g.left[g.p[1-mi]]||0}`;
   if(v.kind==='chess')info=(g.hist||[]).slice(-4).join(' · ');
   if(S.gpromo)acts=`<div class="g-colors">${['Q','R','B','N'].map(q=>`<button style="--c:#4a3a8a" data-act="gpromo" data-v="${q}">${{Q:'♕ Ферзь',R:'♖ Ладья',B:'♗ Слон',N:'♘ Конь'}[q]}</button>`).join('')}</div>`;
-  else{if(g.offer&&g.offer!==me)acts+=`<button class="gbtn primary" data-act="gact" data-v="draw">🤝 Принять ничью</button><button class="gbtn" data-act="gact" data-v="nodraw">Отказаться</button>`;
+  else{if(g.offer&&g.offer!==me)acts+=`<button class="gbtn primary" data-act="gact" data-v="draw">Принять ничью</button><button class="gbtn" data-act="gact" data-v="nodraw">Отказаться</button>`;
     else if(v.kind!=='sea'&&v.kind!=='ttt')acts+=`<button class="gbtn" data-act="gact" data-v="draw" ${g.offer===me?'disabled':''}>${g.offer===me?'Ничья предложена':'🤝 Ничья?'}</button>`;
-    acts+=`<button class="gbtn" data-act="gresign">🏳 Сдаться</button>`}
+    acts+=`<button class="gbtn" data-act="gresign">Сдаться</button>`}
   return `<div class="g-status ${my?'my':''}">${side?`<span class="g-chip trump">${side}</span>`:''}<b>${st}</b>${info?`<small>${esc(info)}</small>`:''}</div><div class="g-acts">${acts}</div>`}
 function gPoker(v,g){const me=S.me.id,my=g.cur===me;
   if(v.st==='end')return `<div class="g-panel g-end"><h3>🏆 ${esc(gName(g.win))}</h3><p>забирает все фишки</p>${v.host===me?'<button class="gbtn primary" data-act="gagain">Новая игра</button>':''}</div>`;
@@ -350,7 +350,7 @@ function gYacht(v,g){const me=S.me.id,my=g.cur===me;
   const up=p=>['1','2','3','4','5','6'].reduce((a,k)=>a+(g.sheet[p][k]||0),0);
   const sheet=`<table class="y-sheet"><tr><th></th>${head}</tr>${g.cats.slice(0,6).map(row).join('')}<tr class="sub"><td>Бонус (≥63)</td>${g.order.map(p=>`<td>${up(p)>=63?35:up(p)+'/63'}</td>`).join('')}</tr>${g.cats.slice(6).map(row).join('')}<tr class="tot"><td>Итого</td>${g.order.map(p=>`<td>${g.tot[p]}</td>`).join('')}</tr></table>`;
   if(v.st==='end')return `<div class="g-panel g-end"><h3>🏆 ${esc(gName(g.win))}</h3>${sheet}${v.host===me?'<button class="gbtn primary" data-act="gagain">Ещё партию</button>':''}</div>`;
-  const acts=my&&g.rolls<3?`<button class="gbtn primary" data-act="gact" data-v="roll">🎲 Бросить (${g.rolls}/3)</button>`:'';
+  const acts=my&&g.rolls<3?`<button class="gbtn primary" data-act="gact" data-v="roll">Бросить (${g.rolls}/3)</button>`:'';
   return `<div class="g-status ${my?'my':''}"><b>${my?(g.rolls?'Нажмите кости, которые оставить, или выберите строку в таблице':'Бросайте кости'):'Бросает '+esc(gName(g.cur))}</b><small>Раунд ${g.round} из 13</small></div>
     <div class="y-wrap">${sheet}</div><div class="g-acts">${acts}</div>`}
 function gLiar(v,g){const me=S.me.id,my=g.cur===me,R=g.reveal;
@@ -372,8 +372,8 @@ function gMafia(v,g){const me=S.me.id,host=v.host===me,alive=g.alive.includes(me
     const chosen=g.myAct===p.id,mk=g.mafKill?Object.values(g.mafKill).filter(t=>t===p.id).length:0;
     return `<div class="mf-p ${dead?'out':''} ${chosen?'on':''}">${avatar(S.users[p.id]||p,'s')}<span class="mid"><b>${esc(p.name)}</b><small>${dead?'выбыл(а)'+(role?' · '+esc(g.roleNames[role]):''):role&&(role==='maf'||role==='don')?'свой · '+esc(g.roleNames[role]):''}${chk?' · '+chk:''}${dc?' · '+dc:''}${mk?` · 🔪 ${mk}`:''}${g.phase==='vote'&&g.voted.includes(p.id)?' · ✓ голос':''}</small></span>
       ${canAct?`<button class="gbtn ${night?'':'danger'}" data-act="gmf" data-v="${night?verb:'vote'}" data-id="${p.id}">${night?{kill:'🔪',heal:'💉',check:'🔍'}[verb]:'🗳'}</button>`:''}</div>`}).join('');
-  const selfHeal=night&&R==='doc'&&alive&&g.lastHeal!==me?`<button class="gbtn ${g.myAct===me?'primary':''}" data-act="gmf" data-v="heal" data-id="${me}">💉 Вылечить себя</button>`:'';
-  const donBtn=night&&R==='don'&&alive?`<p class="hint">Проверка дона: </p>${v.players.filter(p=>p.id!==me&&g.alive.includes(p.id)).map(p=>`<button class="gbtn" data-act="gmf" data-v="doncheck" data-id="${p.id}">⭐ ${esc(p.name)}</button>`).join('')}`:'';
+  const selfHeal=night&&R==='doc'&&alive&&g.lastHeal!==me?`<button class="gbtn ${g.myAct===me?'primary':''}" data-act="gmf" data-v="heal" data-id="${me}">Вылечить себя</button>`:'';
+  const donBtn=night&&R==='don'&&alive?`<p class="hint">Проверка дона: </p>${v.players.filter(p=>p.id!==me&&g.alive.includes(p.id)).map(p=>`<button class="gbtn" data-act="gmf" data-v="doncheck" data-id="${p.id}">${esc(p.name)}</button>`).join('')}`:'';
   const phaseT={night:`🌙 Ночь ${g.day}`,day:`☀️ День ${g.day} — обсуждение`,vote:'🗳 Голосование'}[g.phase];
   return `<div class="mf-wrap"><div class="mf-role r-${R}"><small>Ваша роль</small><b>${esc(g.roleN)}</b><p>${alive?tips[R]:'Вы выбыли — можно наблюдать'}</p></div>
     <div class="mf-phase"><b>${phaseT}</b><small>${night?(g.waiting?`Ждём ночные действия: ${g.waiting}`:''):g.phase==='vote'?`Проголосовали ${g.voted.length} из ${g.alive.length}`:'Обсудите, кто мафия'}</small>
@@ -388,7 +388,7 @@ function gSpy(v,g){const me=S.me.id,host=v.host===me;
   return `<div class="mf-wrap"><div class="mf-role ${g.iAmSpy?'r-maf':'r-com'}"><small>${g.iAmSpy?'Вы':'Локация'}</small><b>${g.iAmSpy?'🕵️ ШПИОН':esc(g.loc)}</b><p>${g.iAmSpy?'Узнайте локацию по вопросам и не выдайте себя. Можете назвать локацию в любой момент.':'Ваша роль: '+esc(g.role)+'. Задавайте вопросы и ищите шпиона.'}</p></div>
     <div class="mf-phase"><b class="spy-t" data-ends="${g.ends}">⏱ ${mm}</b><small>Первым спрашивает ${esc(gName(g.first))}</small>${host&&left<=2?'<button class="gbtn" data-act="gact" data-v="timeup">Ещё минута</button>':''}</div>
     ${vote}
-    ${!g.accused&&!V2?`<div class="mf-list">${v.players.filter(p=>p.id!==me).map(p=>`<div class="mf-p">${avatar(S.users[p.id]||p,'s')}<span class="mid"><b>${esc(p.name)}</b></span><button class="gbtn" data-act="gspyacc" data-id="${p.id}">☝️ Обвинить</button></div>`).join('')}</div>`:''}
+    ${!g.accused&&!V2?`<div class="mf-list">${v.players.filter(p=>p.id!==me).map(p=>`<div class="mf-p">${avatar(S.users[p.id]||p,'s')}<span class="mid"><b>${esc(p.name)}</b></span><button class="gbtn" data-act="gspyacc" data-id="${p.id}">Обвинить</button></div>`).join('')}</div>`:''}
     <div class="spy-locs"><small>${g.iAmSpy?'Нажмите локацию, чтобы назвать её':'Все локации'}</small><div>${g.locs.map(l=>g.iAmSpy?`<button class="gbtn" data-act="gspyguess" data-v="${esc(l)}">${esc(l)}</button>`:`<span class="${l===g.loc?'on':''}">${esc(l)}</span>`).join('')}</div></div></div>`}
 function gBoardPick(p){const v=S.game,g=v.g,me=S.me.id;if(v.st!=='play')return;const my=g.p&&g.p[g.turn]===me;
   if(v.kind==='sea'){if(p.b==='foe'&&my&&g.phase==='play')gAct('shoot',{x:p.x,y:p.y});return}
@@ -493,7 +493,7 @@ document.addEventListener('pointerup',e=>{const d=CBD;CBD=null;if(!d||!d.ghost)r
   if(sq&&(+sq.dataset.x!==d.sq[0]||+sq.dataset.y!==d.sq[1]))gamePick({kind:'cell',b:'b',x:+sq.dataset.x,y:+sq.dataset.y});else gameDraw()});
 document.addEventListener('pointercancel',()=>{if(CBD&&CBD.ghost)CBD.ghost.remove();CBD=null});
 function cbStyleSheet(){const t=cbTheme(),s=cbSet();
-  return `<div class="set-row"><span class="mid"><b>♟ Доска</b><small>${CB_THEMES[t][0]}</small></span></div>
+  return `<div class="set-row"><span class="mid"><b>Доска</b><small>${CB_THEMES[t][0]}</small></span></div>
   <div class="cb-themes">${Object.entries(CB_THEMES).map(([k,[n,l,d]])=>`<button class="${k===t?'on':''} ${CB_PRO.has(k)?'pro':''}" data-act="cbt" data-v="${k}" title="${n}${CB_PRO.has(k)?' — Pro':''}" style="background:conic-gradient(${d} 0 25%,${l} 0 50%,${d} 0 75%,${l} 0)"></button>`).join('')}</div>
   <div class="set-row"><span class="mid"><b>Фигуры</b><small>${CB_SETS[s]}</small></span></div>
   <div class="cb-sets">${Object.entries(CB_SETS).map(([k,n])=>`<button class="${k===s?'on':''}" data-act="cbs" data-v="${k}"><span>${cbPiece('N','w',k)}${cbPiece('Q','b',k)}</span><small>${CB_PRO.has(k)?'✦ ':''}${n}</small></button>`).join('')}</div>
@@ -508,10 +508,10 @@ function gUno(v,g){
   else if(g.pend&&g.pend.to===me)st=`${esc(gName(g.pend.from))} положил(а) «+4». Принять или оспорить?`;
   else st=my?(g.drew?'Сыграйте взятую карту или пасуйте':'Ваш ход'):`Ходит ${esc(gName(g.cur))}`;
   if(g.needColor===me||S.gwild)acts=`<div class="g-colors">${['r','y','g','b'].map(c=>`<button style="--c:${UNO_HEX[c]}" data-act="gcolor" data-v="${c}">${UNO_RU[c]}</button>`).join('')}${S.gwild?'<button class="gbtn" data-act="gwildx">Отмена</button>':''}</div>`;
-  else if(g.pend&&g.pend.to===me)acts=`<button class="gbtn primary" data-act="gact" data-v="accept">Принять +4</button><button class="gbtn" data-act="gact" data-v="challenge">⚖️ Оспорить</button>`;
+  else if(g.pend&&g.pend.to===me)acts=`<button class="gbtn primary" data-act="gact" data-v="accept">Принять +4</button><button class="gbtn" data-act="gact" data-v="challenge">Оспорить</button>`;
   else{if(my&&!g.drew)acts+=`<button class="gbtn" data-act="gact" data-v="draw">Взять карту</button>`;if(my&&g.drew)acts+=`<button class="gbtn" data-act="gact" data-v="pass">Пас</button>`}
   if(g.hand&&g.hand.length<=2&&!g.uno[me])acts+=`<button class="gbtn g-uno" data-act="gact" data-v="uno">УНО!</button>`;
-  if(g.catch&&g.catch!==me)acts+=`<button class="gbtn danger" data-act="gcatch" data-id="${g.catch}">🫵 Поймать ${esc(gName(g.catch))}!</button>`;
+  if(g.catch&&g.catch!==me)acts+=`<button class="gbtn danger" data-act="gcatch" data-id="${g.catch}">Поймать ${esc(gName(g.catch))}!</button>`;
   return `<div class="g-status ${my?'my':''}"><span class="g-chip" style="--c:${UNO_HEX[g.color]||'#888'}">${g.color?UNO_RU[g.color]:'цвет?'}</span><b>${st}</b><small>${g.dir>0?'↻':'↺'} · колода ${g.deck} · раунд ${g.round}</small></div>
     <div class="g-acts">${acts}</div>${gHandFlat(v)}`}
 function gDurak(v,g){
@@ -544,7 +544,7 @@ function gBunker(v,g){
   const ppl=`<div class="bk-people">${g.people.filter(p=>p.id!==me).map(p=>{const canV=g.phase==='vote'&&alive&&!g.myVote&&g.cand.includes(p.id);
     return `<div class="bk-p ${p.alive?'':'out'} ${g.myVote===p.id?'voted':''}"><div class="bk-ph">${avatar(S.users[p.id]||{name:gName(p.id),color:'#888'},'s')}<b>${esc(gName(p.id))}</b>${!p.alive?'<i>не в бункере</i>':g.phase==='reveal'?(p.done?'<i>✓ открыл(а)</i>':'<i>думает…</i>'):p.immune?'<i>🛡 иммунитет</i>':''}</div>
       <div class="bk-op">${p.opened.length?p.opened.map(c=>`<span><small>${esc(g.catn[c])}</small>${esc(p.open[c])}</span>`).join(''):'<span class="dim">Пока ничего не открыто</span>'}${p.spec&&p.spec.used?`<span class="sp"><small>Особое условие</small>${esc(p.spec.t)}</span>`:''}</div>
-      ${canV?`<button class="gbtn danger" data-act="gbvote" data-id="${p.id}">🗳 Голосовать против</button>`:''}${g.myVote===p.id?'<small class="bk-my">ваш голос</small>':''}</div>`}).join('')}</div>`;
+      ${canV?`<button class="gbtn danger" data-act="gbvote" data-id="${p.id}">Голосовать против</button>`:''}${g.myVote===p.id?'<small class="bk-my">ваш голос</small>':''}</div>`}).join('')}</div>`;
   let fin='';if(g.phase==='end')fin=`<div class="g-panel g-end"><h3>🛡 В бункер попали</h3><p>${g.alive.map(p=>`<b>${esc(gName(p))}</b>`).join(', ')}</p><p class="hint">Все карты открыты — обсудите, выживет ли такая команда!</p>${host?'<button class="gbtn primary" data-act="gagain">Новая партия</button>':''}</div>`;
   return `<div class="bk-scroll">${head}${fin}${my}${ppl}${gLog(v)}</div>`}
 async function gameInvite(){const v=S.game;if(!v)return;
@@ -583,7 +583,8 @@ function avatar(u,size='',dot=true){
   if(!u)return `<span class="ava ${size}">?</span>`;
   /* Manasenger Pro: a glowing ring around the avatar and an emoji status in the corner */
   const ring=u.pro&&!u.bot&&store.get('proRing','on')!=='off';
-  return `<span class="ava ${size} ${ring?'pro-ring':''}" style="--c:${esc(u.color||'#5b8cff')}${ring&&u.ring?';--ring:'+ringBg(u.ring):''}">${u.avatarVid&&(size==='xl'||size==='l')?`<video src="${esc(u.avatarVid)}" poster="${esc(u.avatar||'')}" autoplay loop muted playsinline preload="metadata"></video>`:u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?`<i class="emo">${esc(u.emo)}</i>`:''}</span>`;
+  const shp=u.pl&&u.pl.ava;
+  return `<span class="ava ${size} ${ring?'pro-ring':''}${shp?' sh-'+shp:''}" style="--c:${esc(u.color||'#5b8cff')}${ring&&u.ring?';--ring:'+ringBg(u.ring):''}">${u.avatarVid&&(size==='xl'||size==='l')?`<video src="${esc(u.avatarVid)}" poster="${esc(u.avatar||'')}" autoplay loop muted playsinline preload="metadata"></video>`:u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?(u.emo.startsWith('/img/')?`<i class="emo stk"><img src="${esc(u.emo)}" alt="" loading="lazy" decoding="async"></i>`:`<i class="emo">${esc(u.emo)}</i>`):''}</span>`;
 }
 /* ---------- Pro: a video avatar of any length; a banner at the top of the profile ---------- */
 function profTop(u){return u.bannerVid?`<div class="pf-banner"><video src="${esc(u.bannerVid)}" poster="${esc(u.banner||'')}" autoplay loop muted playsinline preload="metadata"></video></div>`:u.banner?`<div class="pf-banner" style="background-image:url('${esc(u.banner)}')"></div>`:''}
@@ -599,7 +600,8 @@ function pickVideoAva(){if(!S.me.pro){proSheet('Видео-аватарка лю
       const r=await fetch('/api/upload?kind=video',{method:'POST',credentials:'same-origin',headers:{'Content-Type':x.type||'video/mp4'},body:x});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Не получилось загрузить');
       const p=await api('/api/profile',{avatarVid:{url:j.url,poster}});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);renderSide();closeLayer();toast('🎬 Видео-аватарка готова')}
     catch(e){toast(e.message)}};f.click()}
-function pickBanner(){const f=document.createElement('input');f.type='file';f.accept='image/*,video/*';f.onchange=async()=>{const x=f.files[0];if(!x)return;
+function pickBanner(){const f=document.createElement('input');f.type='file';f.accept='image/*,video/*';f.onchange=async()=>{let x=f.files[0];if(!x)return;
+  if(!/^video\//.test(x.type)){try{x=await normPic(x)}catch(e){return toast(e.message)}}
   if(/^video\//.test(x.type)){if(!S.me.pro){proSheet('Видео-баннер любой длины — в Manasenger Pro');return}if(x.size>98e6)return toast('Видео больше 100 МБ — выберите покороче или сожмите');
     toast('Загружаем видео-баннер…',60000);
     try{const {poster}=await videoPoster(x,true);const r=await fetch('/api/upload?kind=video',{method:'POST',credentials:'same-origin',headers:{'Content-Type':x.type||'video/mp4'},body:x});
@@ -700,10 +702,12 @@ function petSheet(tab){
     <p class="pet-mood">${moodText}</p>
     <div class="pet-stat"><span>${esc(P.STAGES[st].n)}</span><b>${fire(c,false)||'🔥 '+((c.streak&&c.streak.n)||0)}</b><span>Рекорд: ${best} дн.</span></div>${c.streak&&c.streak.fz?'<p class="pet-mood">❄️ Вчерашний день заморожен Pro — серия сохранена</p>':''}
     ${next?`<div class="pet-prog"><i style="width:${Math.min(100,Math.round(days/next.from*100))}%"></i></div><p class="pet-mood dim">Ещё ${next.from-days} дн. подряд — и станет «${esc(next.n)}»</p>`:'<p class="pet-mood dim">Максимальная стадия — Легенда ✨</p>'}
+    <div class="set-row"><span class="mid"><b>Размер в чате</b></span><div class="seg" style="width:230px">${[['s','S'],['m','M'],['l','L'],['xl','XL']].map(([k,n])=>`<button class="${store.get('petsz','m')===k?'on':''}" data-act="petsz" data-v="${k}">${n}</button>`).join('')}</div></div>
     <div class="set-row pet-walk"><span class="mid"><b>Гуляет по чату</b><small>Перетаскивай его пальцем куда угодно</small></span><button class="sw ${fl?'on':''}" data-act="petfloat" role="switch" aria-checked="${fl}" aria-label="Гуляет по чату"><i></i></button></div>
     <div class="seg pet-tabs">${Object.entries(groups).map(([k,[n]])=>`<button class="${S.petTab===k?'on':''}" data-act="pettab" data-v="${k}">${n}</button>`).join('')}</div>
+    ${S.petTab==='color'?`<div class="set-row"><span class="mid"><b>Свой цвет</b><small>Любой оттенок${S.me.pro?'':' · Pro'}</small></span><label class="ui-own ${/^#/.test(p.color||'')?'on':''}" style="--c:${/^#/.test(p.color||'')?p.color:'#ff9d4d'}"><input type="color" id="petCol" value="${/^#/.test(p.color||'')?p.color:'#ff9d4d'}"></label></div>`:''}
     <div class="pet-grid">${items}</div>
-    <div class="btns"><button class="gbtn" data-act="petrand">🎲 Случайный образ</button></div>
+    <div class="btns"><button class="gbtn" data-act="petrand">Случайный образ</button></div>
     <p class="pet-mood dim">Нажми на питомца — погладить, поводи пальцем — он следит глазами. Наряд видят все в чате.</p>`);
   const hero=$('#petHero');
   /* an egg wears nothing: in the editor the 3D pet shows how it will look once hatched, so every item is visible */
@@ -772,11 +776,17 @@ const sortedChats=()=>Object.values(S.chats).filter(c=>c.type!=='channel').sort(
 const UI_ACC={blue:['#5b8fd0','#3f6aa3'],violet:['#8b6cf0','#6447c7'],pink:['#ec5f9b','#c23f78'],mint:['#2fbf8f','#1f9370'],orange:['#f08a3c','#c4661e'],red:['#e5484d','#b8333a'],teal:['#24b3c9','#178a9c'],gold:['#d6a93a','#a98020']};
 const UI_ACCN={blue:'Синий',violet:'Фиолетовый',pink:'Розовый',mint:'Мятный',orange:'Оранжевый',red:'Красный',teal:'Бирюзовый',gold:'Золотой'};
 const UI_PAL={blue:'Синий',graphite:'Графит',violet:'Фиолет',forest:'Лес',wine:'Вино',amoled:'Чёрный'};
-const uiGet=()=>{try{return Object.assign({style:'auto',acc:'',pal:'blue',round:'norm',stories:1,fire:1,dots:1,anim:1,compact:0},JSON.parse(store.get('ui','{}'))||{})}catch(e){return {style:'auto',pal:'blue',round:'norm',stories:1,fire:1,dots:1,anim:1,compact:0}}};
+const uiGet=()=>{try{return Object.assign({style:'auto',acc:'',pal:'blue',round:'norm',stories:1,fire:1,dots:1,anim:1,compact:0,fs:'m',font:'sys',bub:'norm',ga:50,gb:26,dense:0,avs:'',vib:1,wide:0,mtime:1},JSON.parse(store.get('ui','{}'))||{})}catch(e){return {style:'auto',pal:'blue',round:'norm',stories:1,fire:1,dots:1,anim:1,compact:0}}};
 const shade=(hex,k)=>{const n=parseInt(hex.slice(1),16),f=c=>Math.max(0,Math.min(255,Math.round(c*k)));return '#'+[(n>>16)&255,(n>>8)&255,n&255].map(c=>f(c).toString(16).padStart(2,'0')).join('')};
 function applyUI(){const U=uiGet(),h=document.documentElement,cl=h.classList;
   cl.toggle('ui-glass',U.style==='glass');cl.toggle('ui-solid',U.style==='solid');cl.add('cust');h.dataset.pal=U.pal||'blue';
   cl.toggle('r-round',U.round==='round');cl.toggle('r-sharp',U.round==='sharp');
+  ['fs-s','fs-l','fs-xl'].forEach(k=>cl.toggle(k,'fs-'+U.fs===k));['font-round','font-serif','font-mono','font-hand'].forEach(k=>cl.toggle(k,'font-'+U.font===k));
+  ['bub-round','bub-sharp','bub-cloud'].forEach(k=>cl.toggle(k,'bub-'+U.bub===k));['avs-squircle','avs-square'].forEach(k=>cl.toggle(k,'avs-'+U.avs===k));
+  {const z=store.get('petsz','m');['pet-s','pet-l','pet-xl'].forEach(k=>cl.toggle(k,'pet-'+z===k))}
+  cl.toggle('ui-dense',!!U.dense);cl.toggle('ui-wide',!!U.wide);cl.toggle('ui-notime',!U.mtime);
+  h.style.setProperty('--ga',(Math.max(15,Math.min(90,+U.ga||50))/100).toFixed(2));h.style.setProperty('--gb',Math.max(0,Math.min(40,+U.gb||26))+'px');
+  if(!U.vib&&navigator.vibrate&&!navigator._vib){navigator._vib=navigator.vibrate.bind(navigator);navigator.vibrate=()=>false}else if(U.vib&&navigator._vib){navigator.vibrate=navigator._vib;delete navigator._vib}
   cl.toggle('ui-nostories',!U.stories);cl.toggle('ui-nofire',!U.fire);cl.toggle('ui-nodots',!U.dots);cl.toggle('ui-noanim',!U.anim);cl.toggle('ui-compact',!!U.compact);
   const a=UI_ACC[U.acc]||(/^#[0-9a-f]{6}$/i.test(U.acc||'')?[U.acc,shade(U.acc,.75)]:null);
   if(a){h.style.setProperty('--acc',a[0]);h.style.setProperty('--acc2',a[1]);h.style.setProperty('--mine',`linear-gradient(135deg,${a[0]},${a[1]})`)}
@@ -785,28 +795,63 @@ function uiSet(k,v){const U=uiGet();U[k]=v;store.set('ui',JSON.stringify(U));app
 function custSheet(){const U=uiGet(),chip=(k,v,on,label,style)=>`<button class="${on?'on':''}" data-act="uiset" data-k="${k}" data-v="${v}" ${style?`style="${style}"`:''}>${label}</button>`;
   const tog=(k,n,d)=>`<div class="set-row"><span class="mid"><b>${n}</b>${d?`<small>${d}</small>`:''}</span><button class="sw ${U[k]?'on':''}" data-act="uitog" data-k="${k}" aria-label="${n}"><i></i></button></div>`;
   const th=store.get('theme','auto');
-  sheet(`<h2>🎨 Оформление</h2>
+  sheet(`<h2>Оформление</h2>
     <div class="section-t set-sec">Тема</div><div class="seg">${[['auto','Авто'],['light','Светлая'],['dark','Тёмная']].map(([k,n])=>`<button class="${th===k?'on':''}" data-act="uitheme" data-v="${k}">${n}</button>`).join('')}</div>
     <div class="section-t set-sec">Стиль интерфейса</div><div class="ui-styles">
-      ${chip('style','glass',U.style==='glass','<b>💧 Liquid Glass</b><small>Прозрачное стекло с размытием, как в iOS</small>')}
-      ${chip('style','auto',U.style==='auto','<b>✨ Авто</b><small>Стекло на компьютере, плотные панели на телефоне</small>')}
-      ${chip('style','solid',U.style==='solid','<b>⚡ Матовый</b><small>Без размытия — быстрее всего на любом телефоне</small>')}</div>
+      ${chip('style','glass',U.style==='glass','<b>Liquid Glass</b><small>Прозрачное стекло с размытием, как в iOS</small>')}
+      ${chip('style','auto',U.style==='auto','<b>Авто</b><small>Стекло на компьютере, плотные панели на телефоне</small>')}
+      ${chip('style','solid',U.style==='solid','<b>Матовый</b><small>Без размытия — быстрее всего на любом телефоне</small>')}</div>
     <div class="section-t set-sec">Цвет акцента</div><div class="ui-dots">${Object.entries(UI_ACC).map(([k,c])=>chip('acc',k,(U.acc||'blue')===k,'',`--c:${c[0]}`)).join('')}
       <label class="ui-own ${/^#/.test(U.acc||'')?'on':''}" style="--c:${/^#/.test(U.acc||'')?U.acc:'#ff6a00'}" title="Свой цвет"><input type="color" id="uiAcc" value="${/^#/.test(U.acc||'')?U.acc:'#ff6a00'}"></label></div>
     <div class="section-t set-sec">Цвет панелей (тёмная тема)</div><div class="ui-pals">${Object.entries(UI_PAL).map(([k,n])=>chip('pal',k,U.pal===k,`<i class="pal-${k}"></i><small>${n}</small>`)).join('')}</div>
     <div class="section-t set-sec">Скругления</div><div class="seg">${[['sharp','Строгие'],['norm','Обычные'],['round','Круглые']].map(([k,n])=>chip('round',k,U.round===k,n)).join('')}</div>
+    ${U.style==='glass'?`<div class="set-row" style="display:block"><b>Прозрачность стекла</b> <small class="mv" id="gaV">${100-U.ga}%</small><input type="range" min="10" max="85" step="5" value="${100-U.ga}" data-ui="ga"></div>
+    <div class="set-row" style="display:block"><b>Размытие</b> <small class="mv" id="gbV">${U.gb}</small><input type="range" min="0" max="40" step="2" value="${U.gb}" data-ui="gb"></div>`:''}
+    <div class="section-t set-sec">Размер текста</div><div class="seg">${[['s','Мелкий'],['m','Обычный'],['l','Крупный'],['xl','Огромный']].map(([k,n])=>chip('fs',k,U.fs===k,n)).join('')}</div>
+    <div class="section-t set-sec">Шрифт</div><div class="seg wrap">${[['sys','Системный'],['round','Округлый'],['serif','С засечками'],['mono','Моно'],['hand','Рукописный']].map(([k,n])=>chip('font',k,U.font===k,`<span class="fnt-${k}">${n}</span>`)).join('')}</div>
+    <div class="section-t set-sec">Форма сообщений</div><div class="seg">${[['norm','Обычная'],['round','Круглая'],['sharp','Строгая'],['cloud','Облачко']].map(([k,n])=>chip('bub',k,U.bub===k,n)).join('')}</div>
+    <div class="section-t set-sec">Форма аватарок у всех</div><div class="seg">${[['','Как у людей'],['squircle','Скруглённые'],['square','Квадратные']].map(([k,n])=>chip('avs',k,(U.avs||'')===k,n)).join('')}</div>
     <div class="section-t set-sec">Что показывать</div>
     ${tog('stories','Истории','Полоска историй над чатами')}${tog('fire','Огоньки и Серийчик в списке чатов')}${tog('dots','Точки «в сети» на аватарках')}
-    ${tog('compact','Компактный список чатов','Больше чатов на экране')}${tog('anim','Анимации','Выключите — интерфейс станет ещё быстрее')}
+    ${tog('compact','Компактный список чатов','Больше чатов на экране')}${tog('dense','Плотные сообщения','Меньше отступов между сообщениями')}${tog('wide','Широкие сообщения','Сообщения занимают больше ширины экрана')}${tog('mtime','Время у сообщений')}${tog('vib','Вибрация')}${tog('anim','Анимации','Выключите — интерфейс станет ещё быстрее')}
     <div class="set-row"><span class="mid"><b>Кольцо Pro у аватарок</b></span><button class="sw ${store.get('proRing','on')!=='off'?'on':''}" data-act="proring" aria-label="Кольцо Pro"><i></i></button></div>
     <div class="btns"><button class="gbtn" data-act="uireset">Вернуть как было</button></div>`)}
 function profHead(u,o={}){
-  const bn=u.bannerVid?`<video src="${esc(u.bannerVid)}" poster="${esc(u.banner||'')}" autoplay loop muted playsinline preload="metadata"></video>`:u.banner?`<img src="${esc(u.banner)}" alt="" decoding="async">`:'';
-  return `<div class="pf-hero ${bn?'':'nobn'}" style="--c:${esc(u.color||'#5b8cff')}"><div class="pf-bn">${bn}${o.own?`<button class="pf-bnbtn" data-act="banner" aria-label="Баннер">🖼</button>`:''}</div>
-    <div class="pf-id">${o.own?`<button class="pf-avb" data-act="ava" aria-label="Сменить аватарку">${avatar(u,'xl',false)}</button>`:avatar(u,'xl')}<div class="pf-nm"><h3>${esc(o.name||nm(u))}</h3><small>${o.sub||''}</small></div></div>
-    ${u.bio?`<p class="pf-bio">${esc(u.bio)}</p>`:''}
-    ${o.own?`<div class="pf-cust"><button class="gbtn" data-act="ava">🖼 Аватарка</button><button class="gbtn" data-act="avavid">🎬 Видео-аватарка${u.pro?'':' ✦'}</button><button class="gbtn" data-act="banner">🏞 ${u.banner?'Сменить баннер':'Баннер'}</button>
-      ${u.banner?'<button class="gbtn" data-act="bannerdel">Убрать баннер</button>':''}${u.avatar?'<button class="gbtn" data-act="avadel">Убрать аватарку</button>':''}<button class="gbtn" data-act="pro">🌈 Обводка и статус</button><button class="gbtn" data-act="cust">🎨 Оформление</button></div>`:''}</div>`}
+  const L=u.pl||{},bn=u.bannerVid?`<video src="${esc(u.bannerVid)}" poster="${esc(u.banner||'')}" autoplay loop muted playsinline preload="metadata"></video>`:u.banner?`<img src="${esc(u.banner)}" alt="" decoding="async">`:'';
+  const emo=u.emo?(u.emo.startsWith('/img/')?`<img src="${esc(u.emo)}" alt="" decoding="async">`:`<span>${esc(u.emo)}</span>`):'';
+  const st=(u.stt||emo)?`<${o.own?'button data-act="status"':'div'} class="pf-st">${emo}${u.stt?`<b>${esc(u.stt)}</b>`:''}</${o.own?'button':'div'}>`:o.own?`<button class="pf-st add" data-act="status">${ic('plus')}<b>Поставить статус</b></button>`:'';
+  const pro=u.pro?'':' <small class="pro-tag">Pro</small>';
+  return `<div class="pf-hero ${bn?'':'nobn'} pfl-${L.pos||'left'} pfb-${L.bn||'norm'}${L.font?' pff-'+L.font:''}" style="--c:${esc(u.color||'#5b8cff')}"><div class="pf-bn">${bn}${o.own?`<button class="pf-bnbtn" data-act="banner" aria-label="Сменить баннер">${ic('image')}</button>`:''}</div>
+    <div class="pf-id">${o.own?`<button class="pf-avb" data-act="ava" aria-label="Сменить аватарку">${avatar(u,'xl',false)}</button>`:avatar(u,'xl')}<div class="pf-nm"><h3${L.nfx?` class="nfx-${L.nfx}"`:''}>${esc(o.name||nm(u))}</h3><small>${o.sub||''}</small></div></div>
+    ${st}${u.bio?`<p class="pf-bio">${esc(u.bio)}</p>`:''}
+    ${o.own?`<div class="pf-cust"><button class="gbtn" data-act="ava">Аватарка</button><button class="gbtn" data-act="avavid">Видео-аватарка${pro}</button><button class="gbtn" data-act="banner">${u.banner?'Сменить баннер':'Баннер'}</button>
+      <button class="gbtn" data-act="status">Статус</button><button class="gbtn" data-act="pflook">Вид профиля</button><button class="gbtn" data-act="pro">Обводка${pro}</button><button class="gbtn" data-act="cust">Оформление</button>
+      ${u.banner?'<button class="gbtn" data-act="bannerdel">Убрать баннер</button>':''}${u.avatar?'<button class="gbtn" data-act="avadel">Убрать аватарку</button>':''}</div>`:''}</div>`}
+/* ---------- status: a short text under the name + any emoji or any sticker on the avatar (Pro) ---------- */
+function statusSheet(tab){
+  S.stTab=tab||S.stTab||'Смайлы';const me=S.me,tabs=Object.keys(EMO).concat(S.packs.length?['Стикеры']:[]);
+  const body=S.stTab==='Стикеры'?S.packs.map(p=>`<div class="section-t">${esc(p.name)}</div><div class="re-stk">${p.stickers.map(x=>`<button class="${me.emo===x.img?'on':''}" data-act="stset" data-v="${esc(x.img)}"><img decoding="async" src="${esc(x.img)}" alt="" loading="lazy"></button>`).join('')||'<div class="empty" style="padding:10px">Пусто</div>'}</div>`).join('')
+    :`<div class="re-grid">${emoList(EMO[S.stTab]).map(e=>`<button class="${me.emo===e?'on':''}" data-act="stset" data-v="${esc(e)}">${e}</button>`).join('')}</div>`;
+  sheet(`<h2>Статус</h2>
+    <div class="section-t set-sec">Текст под именем</div>
+    <div class="pet-name"><input class="input" id="sttIn" maxlength="70" placeholder="Например: на учёбе до 18:00" value="${esc(me.stt||'')}"><button class="gbtn primary" data-act="sttsave" aria-label="Сохранить">${ic('check')}</button></div>
+    <div class="section-t set-sec">Эмодзи или стикер на аватарке${me.pro?'':' · Pro'}</div>
+    <div class="st-cur">${avatar(me,'l',false)}<button class="gbtn" data-act="stset" data-v="">Убрать</button></div>
+    <div class="re-tabs">${tabs.map(t=>`<button class="${S.stTab===t?'on':''}" data-act="sttab" data-v="${esc(t)}">${t}</button>`).join('')}</div><div class="re-body">${body}</div>
+    <div class="btns"><button class="gbtn" data-act="sttclear">Убрать статус целиком</button></div>`)}
+async function meSet(o,msg){const r=await api('/api/profile',o);S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],r.me);['emo','stt','pl','banner','bannerVid'].forEach(k=>{if(!(k in r.me))delete S.me[k]});renderSide();if(msg)toast(msg);return r}
+/* ---------- how my profile looks to everyone ---------- */
+const PF_COLORS=['#5b8cff','#8b6cf0','#ec5f9b','#ff8f3d','#2fbf8f','#24b3c9','#f2c94c','#e5484d','#7d8597','#1f2937'];
+function pfLookSheet(){const me=S.me,L=me.pl||{},chip=(k,v,n,pro)=>`<button class="${(L[k]||'')===v||(!L[k]&&!v)?'on':''}" data-act="pfset" data-k="${k}" data-v="${v}">${n}${pro&&!me.pro?' <small class="pro-tag">Pro</small>':''}</button>`;
+  sheet(`<h2>Вид профиля</h2><div class="pf-prev">${profHead(me,{sub:'@'+esc(me.username)})}</div>
+    <div class="section-t set-sec">Цвет профиля</div><div class="ui-dots">${PF_COLORS.map(c=>`<button class="${me.color===c?'on':''}" data-act="pfcolor" data-v="${c}" style="--c:${c}" aria-label="Цвет"></button>`).join('')}
+      <label class="ui-own ${PF_COLORS.includes(me.color)?'':'on'}" style="--c:${esc(me.color||'#5b8cff')}" title="Свой цвет"><input type="color" id="pfColor" value="${esc(me.color||'#5b8cff')}"></label></div>
+    <div class="section-t set-sec">Форма аватарки</div><div class="seg">${chip('ava','','Круг')}${chip('ava','squircle','Скруглённая')}${chip('ava','square','Квадрат')}</div>
+    <div class="section-t set-sec">Аватарка и имя</div><div class="seg">${chip('pos','','Сбоку')}${chip('pos','center','По центру')}</div>
+    <div class="section-t set-sec">Высота баннера</div><div class="seg">${chip('bn','short','Низкий')}${chip('bn','','Обычный')}${chip('bn','tall','Высокий')}</div>
+    <div class="section-t set-sec">Шрифт имени</div><div class="seg wrap">${chip('font','','Обычный')}${chip('font','round','Округлый')}${chip('font','serif','С засечками')}${chip('font','mono','Моно')}${chip('font','hand','Рукописный')}</div>
+    <div class="section-t set-sec">Эффект имени</div><div class="seg wrap">${chip('nfx','','Нет')}${chip('nfx','grad','Градиент',1)}${chip('nfx','glow','Свечение',1)}${chip('nfx','rainbow','Радуга',1)}</div>
+    <p class="hint">Так ваш профиль видят все.</p>`)}
 function applyTheme(){
   const t=store.get('theme','auto'),light=t==='light'||(t==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
   document.documentElement.classList.toggle('light',light);
@@ -977,22 +1022,27 @@ function renderSide(){if(sideQ)return;sideQ=requestAnimationFrame(()=>{sideQ=0;r
 function renderSideNow(){
   const el=$('#side');if(!el)return;queueSync();
   el.classList.toggle('has-voice',!!VC);
-  if(S.view!=='home'&&S.servers[S.view]){el.innerHTML=serverSideHTML(S.servers[S.view])+voicePanelHTML();return}
+  if(S.view!=='home'&&S.servers[S.view]){el.innerHTML=serverSideHTML(S.servers[S.view])+voicePanelHTML();el._shell=null;return}
   S.view='home';
   const keep=document.activeElement&&document.activeElement.id==='q';
   const head={calls:'Звонки',contacts:'Контакты',ai:'ИИ-помощник'}[S.tab]||'Чаты';
   const btns=S.tab==='ai'?'':S.tab==='contacts'?`<button class="gbtn ic" data-act="addcontact" title="Добавить контакт" aria-label="Добавить контакт">${ic('addUser')}</button>`
     :`<button class="gbtn ic" data-act="newgroup" title="Новая группа" aria-label="Новая группа">${ic('users')}</button>
       <button class="gbtn ic" data-act="newchat" title="Новый чат" aria-label="Новый чат">${ic('edit')}</button>`;
-  el.innerHTML=`<div class="side-h"><h1>${head}</h1>${btns}</div>
+  const chats=S.tab==='chats';
+  const shell=`<div class="side-h"><h1>${head}</h1>${btns}</div>
     ${S.tab!=='calls'&&S.tab!=='ai'?`<label class="search">${ic('search')}<input id="q" placeholder="${S.tab==='contacts'?'Поиск по контактам':'Поиск или @логин'}" value="${esc(S.q)}" autocomplete="off" spellcheck="false"></label>`:''}
-    <div class="list" id="list">${S.tab==='chats'?storiesRowHTML()+chatListHTML():S.tab==='contacts'?contactsHTML():S.tab==='ai'?aiHTML():callsHTML()}</div>
+    <div class="list" id="list">${chats?'\u0001':S.tab==='contacts'?contactsHTML():S.tab==='ai'?aiHTML():callsHTML()}</div>
     <nav class="tabbar glass pill">
       <button class="${S.tab==='chats'?'on':''}" data-act="tab" data-t="chats">${ic('chats')}<span>Чаты</span></button>
       <button class="${S.tab==='contacts'?'on':''}" data-act="tab" data-t="contacts">${ic('contact')}<span>Контакты</span></button>
       <button class="${S.tab==='calls'?'on':''}" data-act="tab" data-t="calls">${ic('calls')}<span>Звонки</span></button>
       ${IOS?'':`<button class="${S.tab==='ai'?'on':''}" data-act="tab" data-t="ai"><span class="tt-ic">✦</span><span>ИИ</span></button>`}
       <button data-act="settings">${S.me.avatar?avatar(S.me,'xs',false):ic('gear')}<span>Профиль</span></button></nav>${voicePanelHTML()}`;
+  /* the chat list is updated row by row: only rows that really changed are redrawn (typing, online, a new message) */
+  if(chats){const l0=$('#list');if(el._shell===shell&&l0){patchList(l0,[storiesRowHTML()].concat(chatListRows()));return}
+    el.innerHTML=shell.replace('\u0001','');el._shell=shell;patchList($('#list'),[storiesRowHTML()].concat(chatListRows()))}
+  else{el.innerHTML=shell;el._shell=null}
   if(keep){const i=$('#q');i.focus();i.setSelectionRange(i.value.length,i.value.length)}
   const l=$('#list');
   if(LAST_TAB!==S.tab){const order=['chats','contacts','calls','ai'],a=order.indexOf(LAST_TAB),b=order.indexOf(S.tab);
@@ -1000,22 +1050,23 @@ function renderSideNow(){
   if(l&&TAB_ANIM&&Date.now()-TAB_ANIM.t<120)l.classList.add(TAB_ANIM.c);
 }
 let LAST_TAB='chats',TAB_ANIM=null;
-function chatListHTML(){
+function chatListHTML(){return chatListRows().join('')}
+function chatListRows(){
   const q=S.q.trim().toLowerCase().replace(/^@/,'');
   let list=sortedChats();
   if(q)list=list.filter(c=>chatName(c).toLowerCase().includes(q)||(c.type==='dm'&&(peerOf(c).username||'').includes(q)));
-  let h=list.map(c=>{
+  const R=list.map(c=>{
     const typ=S.typing[c.id]&&Object.keys(S.typing[c.id]).length;
     return `<button class="row ${S.cur===c.id?'on':''}" data-act="open" data-id="${c.id}">${chatAvatar(c)}
       <span class="mid"><span class="top"><span class="nm">${esc(chatName(c))}</span>${fire(c)}<span class="tm">${c.last?shortWhen(c.last.ts):''}</span></span>
-      <span class="sub"><span class="lm">${typ?'<i style="color:#9fbaff">печатает…</i>':esc(lastText(c.last))}</span>${c.muted?'<span class="mutedi" title="Без звука">🔕</span>':''}${c.unread?`<span class="badge${c.muted?' mut':''}">${c.unread>99?'99+':c.unread}</span>`:''}</span></span></button>`}).join('');
+      <span class="sub"><span class="lm">${typ?'<i style="color:#9fbaff">печатает…</i>':esc(lastText(c.last))}</span>${c.muted?'<span class="mutedi" title="Без звука">🔕</span>':''}${c.unread?`<span class="badge${c.muted?' mut':''}">${c.unread>99?'99+':c.unread}</span>`:''}</span></span></button>`});let h='';
   if(q.length>=2){
     const known=new Set(list.filter(c=>c.type==='dm').map(c=>peerOf(c).id));
     const ppl=S.found.filter(u=>!known.has(u.id));
     if(ppl.length)h+=`<div class="section-t">Люди</div>`+ppl.map(u=>`<button class="row" data-act="dm" data-id="${u.id}">${avatar(u)}<span class="mid"><span class="top"><span class="nm">${esc(nm(u))}</span></span><span class="sub"><span class="lm">@${esc(u.username)}</span></span></span></button>`).join('');
   }
-  if(!h)h=q?`<div class="empty">Никого не нашли по «${esc(S.q)}»</div>`:`<div class="empty"><b>Пока пусто</b>Найди друга по логину в поиске или нажми ${ic('edit')} вверху.<br><br>Твой логин: <b style="display:inline">@${esc(S.me.username)}</b></div>`;
-  return h;
+  if(!h&&!R.length)h=q?`<div class="empty">Никого не нашли по «${esc(S.q)}»</div>`:`<div class="empty"><b>Пока пусто</b>Найди друга по логину в поиске или нажми ${ic('edit')} вверху.<br><br>Твой логин: <b style="display:inline">@${esc(S.me.username)}</b></div>`;
+  if(h)R.push(h);return R;
 }
 function callsHTML(){
   if(!S.calls){loadCalls();return '<div class="empty">Загружаем…</div>'}
@@ -1159,7 +1210,7 @@ function msgHTML(c,m,prev,next){
   const star=S.stars.has(c.id+':'+m.id)?'<span class="st-mark">★</span>':'';
   const rn=me&&grp&&!m.pending?readers(c,m).length:0;
   const ticks=c.type==='self'?'':me&&!m.pending?`<span class="${isRead(c,m)?'rd':''}">${isRead(c,m)?TICK2:TICK1}${rn?`<b class="rn">${rn}</b>`:''}</span>`:me?'<span>🕓</span>':'';
-  const meta=`<span class="meta">${star}${m.edited?'изм. ':''}${tm(m.ts)}${ticks}</span>`;
+  const meta=`<span class="meta">${star}${m.edited?'изм. ':''}<span class="tm">${tm(m.ts)}</span>${ticks}</span>`;
   const fwd=m.fwd?`<div class="fwd">${ic('fwd')}Переслано от <b>${esc(nm(S.users[m.fwd.from])!=='?'?nm(S.users[m.fwd.from]):m.fwd.name)}</b></div>`:'';
   let inner;
   if(m.del)inner=`<span class="del">Сообщение удалено</span>${meta}`;
@@ -1467,8 +1518,27 @@ function aiHTML(){return `<div class="ai-box"><div class="ai-msgs" id="aimsgs">$
 /* shrinks a picture so it is quick to send (and small to keep on the phone) */
 function picScale(src,max,q){return new Promise(ok=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');
   c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',q))};im.onerror=()=>ok(null);im.src=src})}
-function aiFile(f){if(!f||!/^image\//.test(f.type))return;const u=URL.createObjectURL(f);
-  picScale(u,1024,.8).then(d=>{URL.revokeObjectURL(u);if(!d)return toast(/hei[cf]/i.test(f.type||f.name)?'Этот формат фото (HEIC) здесь не открывается — сделайте скриншот фото и прикрепите его':'Не получилось открыть фото');AIimg=d;aiRe();const q=$('#aiq');q&&q.focus()})}
+/* any photo format: JPEG, PNG, WebP, GIF, AVIF, BMP, SVG, and the iPhone's HEIC/HEIF (turned into JPEG right on the phone) */
+const PIC_EXT=/\.(jpe?g|jfif|pjpeg|png|webp|gif|bmp|avif|heic|heif|tiff?|svg|ico)$/i;
+const isPicFile=f=>!!f&&(/^image\//.test(f.type||'')||PIC_EXT.test(f.name||''));
+const isHeic=f=>/hei[cf]/i.test(f.type||'')||/\.hei[cf]$/i.test(f.name||'');
+let HEICP=null;
+function heicLib(){return HEICP||(HEICP=new Promise((ok,bad)=>{const s=document.createElement('script');s.src='/heic2any.js';s.async=true;s.onload=()=>window.heic2any?ok(window.heic2any):bad(new Error('heic'));s.onerror=()=>{HEICP=null;bad(new Error('Нет интернета'))};document.head.appendChild(s)}))}
+async function normPic(f){
+  if(!f)return f;const name=f.name||'photo';
+  if(!f.type&&PIC_EXT.test(name)){const x=name.split('.').pop().toLowerCase();f=new File([f],name,{type:'image/'+({jpg:'jpeg',jfif:'jpeg',pjpeg:'jpeg',svg:'svg+xml',tif:'tiff'}[x]||x)})}
+  if(!isHeic(f)&&!/tiff/.test(f.type))return f;
+  try{const b=await createImageBitmap(f);b.close&&b.close();return f}catch(e){} /* this phone opens it by itself */
+  if(!isHeic(f))throw new Error('Этот формат картинки телефон не открывает — сохраните её как JPG или PNG');
+  toast('Открываем фото HEIC…',8000);
+  try{const h=await heicLib();let r=await h({blob:f,toType:'image/jpeg',quality:.92});r=Array.isArray(r)?r[0]:r;toast('Готово',800);
+    return new File([r],name.replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'})}
+  catch(e){throw new Error('Не получилось открыть фото HEIC. Попробуйте ещё раз')}
+}
+async function aiFile(f){if(!f)return;if(!isPicFile(f))return toast('Это не картинка — выберите фото');
+  try{f=await normPic(f)}catch(e){return toast(e.message)}
+  const u=URL.createObjectURL(f);let d=await picScale(u,1280,.85);if(d&&d.length>1.4e6)d=await picScale(u,1024,.75);URL.revokeObjectURL(u);
+  if(!d)return toast('Не получилось открыть фото');AIimg=d;aiRe();const q=$('#aiq');q&&q.focus()}
 function aiRe(){const o=$('#aiq'),v=o?o.value:'';renderSide();const q=$('#aiq');if(q&&v)q.value=v;aiDraw()}
 function aiDraw(live){const b=$('#aimsgs');if(!b)return;
   /* while the answer is being written only that one bubble is redrawn, not the whole conversation */
@@ -1634,7 +1704,7 @@ function sendMsg(img){
 let SHRINK_WEBP=null;
 function shrink(file,max=1600,q=.82){
   return new Promise((ok,bad)=>{
-    if(!/^image\//.test(file.type))return bad(new Error('Это не картинка'));
+    if(!isPicFile(file))return bad(new Error('Это не картинка'));
     const img=new Image(),url=URL.createObjectURL(file);
     img.onload=()=>{
       let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
@@ -1908,7 +1978,7 @@ function infoSheet(){
   if(c.type==='dm'){const u=peerOf(c),saved=!!S.contacts[u.id];
     sheet(`${profHead(u,{sub:`${saved&&nm(u)!==u.name?esc(u.name)+' · ':''}@${esc(u.username)} · ${esc(seen(u))}`})}<div class="prof">
       ${c.streak&&c.streak.n>=3?`<p class="fire-note">${fire(c,true)}<br>${c.streak.today?`Вы общаетесь ${c.streak.n} дн. подряд`:'Напишите друг другу сегодня, иначе огонёк погаснет'}</p>`:`<p class="fire-note dim">Общайтесь 3 дня подряд — и появится огонёк 🔥</p>`}
-      ${c.pet?`<button class="gbtn" style="margin-top:10px" data-act="pet">🥚 ${esc(c.pet.name||'Серийчик')} — открыть питомца</button>`:`<p class="fire-note dim">Напишите друг другу сегодня — появится ваш питомец Серийчик 🥚</p>`}</div>
+      ${c.pet?`<button class="gbtn" style="margin-top:10px" data-act="pet">${esc(c.pet.name||'Серийчик')} — открыть питомца</button>`:`<p class="fire-note dim">Напишите друг другу сегодня — появится ваш питомец Серийчик 🥚</p>`}</div>
       <div class="btns" style="justify-content:center"><button class="gbtn" data-act="call" data-k="audio">${ic('phone')}Звонок</button><button class="gbtn" data-act="call" data-k="video">${ic('video')}Видео</button>
       <button class="gbtn" data-act="editcontact" data-id="${u.id}">${ic(saved?'edit':'addUser')}${saved?'Имя':'В контакты'}</button></div>
       <div class="btns" style="justify-content:center"><button class="gbtn ${(S.me.blocked||[]).includes(u.id)?'':'danger'}" data-act="block" data-id="${u.id}">${ic('x')}${(S.me.blocked||[]).includes(u.id)?'Разблокировать':'Заблокировать'}</button></div>`);return}
@@ -1943,12 +2013,12 @@ async function adminSheet(keep){
     ${can('ann')?`<div class="section-t set-sec">Объявление для всех</div>
     ${ann?`<div class="adm-ann"><b>Сейчас висит:</b> ${esc(ann.text)}<small>${esc(ann.by||'')} · ${admAgo(ann.ts)}</small></div>`:''}
     <textarea class="input" id="admann" rows="2" maxlength="300" placeholder="Например: «Сегодня в 22:00 обновление, приложение перезапустится»"></textarea>
-    <div class="btns" style="margin-top:8px">${ann?'<button class="gbtn" data-act="adm-annoff">Убрать</button>':''}<button class="gbtn primary" data-act="adm-ann">📣 Отправить всем</button></div>
+    <div class="btns" style="margin-top:8px">${ann?'<button class="gbtn" data-act="adm-annoff">Убрать</button>':''}<button class="gbtn primary" data-act="adm-ann">Отправить всем</button></div>
     `:''}
     ${can('pay')||can('pro')?'<div class="section-t set-sec">✦ Manasenger Pro</div>':''}
     ${can('pay')?`<button class="row adm-reqbtn" data-act="adm-reqs"><span class="adm-ic">💳</span><span class="mid"><span class="nm">Оплаты Kaspi — проверить чеки</span><span class="sub"><span class="lm">${r.proWait?`Ждут проверки: <b id="admReqN">${r.proWait}</b>`:'Новых нет <b id="admReqN"></b>'}</span></span></span><span class="adm-chev">›</span></button>`:''}
     ${can('pro')?`<div class="pro-code" style="margin-top:8px"><input class="input" id="admpro" placeholder="Логин, напр. m1lix" autocomplete="off"><input class="input" id="admprod" type="number" value="30" min="0" style="max-width:78px" title="дней (0 — снять)"><button class="gbtn" data-act="adm-pro">Выдать</button></div>
-    <div class="btns" style="margin-top:8px"><button class="gbtn" data-act="adm-codes">🎟 5 промокодов на 30 дней</button></div><div id="admcodes"></div>`:''}
+    <div class="btns" style="margin-top:8px"><button class="gbtn" data-act="adm-codes">5 промокодов на 30 дней</button></div><div id="admcodes"></div>`:''}
     ${can('reg')?`<div class="section-t set-sec">Доступ</div>
     <div class="set-row"><span class="mid"><b>Регистрация новых аккаунтов</b><small>${r.regClosed?'Закрыта — войти могут только те, у кого уже есть аккаунт':'Открыта — любой может создать аккаунт'}</small></span><button class="sw ${r.regClosed?'':'on'}" data-act="adm-reg" role="switch" aria-checked="${!r.regClosed}" aria-label="Регистрация"><i></i></button></div>
     `:''}
@@ -2016,9 +2086,9 @@ function settingsSheet(){
     <label class="field"><span>Имя</span><input class="input" id="pname" maxlength="40" value="${esc(me.name)}"></label>
     <label class="field"><span>О себе</span><input class="input" id="pbio" maxlength="140" value="${esc(me.bio||'')}" placeholder="Пара слов о себе"></label>
     <div class="set-row"><span class="mid"><b>Логин</b><small>@${esc(me.username)} — по нему тебя находят</small></span><button class="gbtn" data-act="copyname">${ic('copy')}</button></div>
-    ${me.admin?`<div class="set-row"><span class="mid"><b>👑 Админ-панель</b><small>Пользователи, статистика, объявления, регистрация</small></span><button class="gbtn primary" data-act="admin">Открыть</button></div>`:''}
-    <div class="set-row"><span class="mid"><b>🎨 Оформление</b><small>Цвета, Liquid Glass, скругления, что показывать</small></span><button class="gbtn" data-act="cust">Настроить</button></div>
-    <div class="set-row"><span class="mid"><b>🎮 Игры с друзьями</b><small>16 игр в 3D или 2D — с друзьями онлайн или с ботами</small></span><button class="gbtn primary" data-act="games">Играть</button></div>
+    ${me.admin?`<div class="set-row"><span class="mid"><b>Админ-панель</b><small>Пользователи, статистика, объявления, регистрация</small></span><button class="gbtn primary" data-act="admin">Открыть</button></div>`:''}
+    <div class="set-row"><span class="mid"><b>Оформление</b><small>Цвета, Liquid Glass, скругления, что показывать</small></span><button class="gbtn" data-act="cust">Настроить</button></div>
+    <div class="set-row"><span class="mid"><b>Игры с друзьями</b><small>16 игр в 3D или 2D — с друзьями онлайн или с ботами</small></span><button class="gbtn primary" data-act="games">Играть</button></div>
     <div class="set-row pro-row"><span class="mid"><b>✦ Manasenger Pro</b><small>${me.pro?'Подписка активна'+(me.proUntil?' до '+new Date(me.proUntil).toLocaleDateString('ru-RU'):''):'Игры с друзьями, управление компьютером, невидимка и многое другое'}</small></span><button class="gbtn primary" data-act="pro">${me.pro?'Открыть':'Подробнее'}</button></div>
     <div class="section-t set-sec">Оформление</div>
     <div class="set-row"><span class="mid"><b>Тема</b></span><div class="seg" style="width:220px">${[['auto','Авто'],['light','Светлая'],['dark','Тёмная']].map(([k,n])=>`<button class="${th===k?'on':''}" data-act="theme" data-v="${k}">${n}</button>`).join('')}</div></div>
@@ -2028,10 +2098,10 @@ function settingsSheet(){
     <div class="section-t set-sec">Чаты и стикеры</div>
     <div class="set-row"><span class="mid"><b>Стикеры</b><small>${S.packs.length} набор(ов)</small></span><button class="gbtn" data-act="newpack">${ic('plus')}Набор</button></div>
     <div class="set-row"><span class="mid"><b>Уведомления</b><small>${np==='granted'?'включены — сообщения и звонки придут, даже когда Manasenger закрыт':np==='denied'?'запрещены в браузере':np==='unsupported'?'не поддерживаются':'выключены'}</small></span>${np!=='denied'&&np!=='unsupported'?`<button class="gbtn" data-act="notif">${np==='granted'?'Проверить':'Включить'}</button>`:''}</div>
-    ${SERVER_V&&MY_V&&SERVER_V!==MY_V&&SERVER_V!=='dev'?`<div class="set-row"><span class="mid"><b>⬆️ Есть обновление</b><small>Это окно открыто со старой версией. Нажмите, чтобы обновить</small></span><button class="gbtn primary" data-act="appupdate">Обновить</button></div>`:''}
+    ${SERVER_V&&MY_V&&SERVER_V!==MY_V&&SERVER_V!=='dev'?`<div class="set-row"><span class="mid"><b>Есть обновление</b><small>Это окно открыто со старой версией. Нажмите, чтобы обновить</small></span><button class="gbtn primary" data-act="appupdate">Обновить</button></div>`:''}
     <div class="section-t set-sec">Звонки и звук</div>
-    <div class="set-row"><span class="mid"><b>🎙 Микрофон и звук</b><small>Шумоподавление ${({off:'выкл',std:'обычное',strong:'сильное',max:'максимум'})[MIC.ns]||''}${MIC.gate?' · фон отсекается':''} · громкость собеседника ${Math.round(SPK.vol*100)}%</small></span><button class="gbtn" data-act="soundsheet">Настроить</button></div>
-    <div class="set-row"><span class="mid"><b>🎛 Саундпад</b><small>Смешные звуки в звонках и голосовых чатах · своих звуков: ${PAD.own.length}</small></span><button class="gbtn" data-act="c-pad">Открыть</button></div>
+    <div class="set-row"><span class="mid"><b>Микрофон и звук</b><small>Шумоподавление ${({off:'выкл',std:'обычное',strong:'сильное',max:'максимум'})[MIC.ns]||''}${MIC.gate?' · фон отсекается':''} · громкость собеседника ${Math.round(SPK.vol*100)}%</small></span><button class="gbtn" data-act="soundsheet">Настроить</button></div>
+    <div class="set-row"><span class="mid"><b>Саундпад</b><small>Смешные звуки в звонках и голосовых чатах · своих звуков: ${PAD.own.length}</small></span><button class="gbtn" data-act="c-pad">Открыть</button></div>
     <div class="section-t set-sec">Конфиденциальность</div>
     <div class="set-row"><span class="mid"><b>Заблокированные</b><small>${(me.blocked||[]).length?(me.blocked.length+' чел. — не могут вам писать и звонить'):'Никого'}</small></span>${(me.blocked||[]).length?'<button class="gbtn" data-act="blocklist">Список</button>':''}</div>
     <details class="set-row" style="display:block"><summary style="cursor:pointer;font-weight:600">Сменить пароль</summary>
@@ -2332,6 +2402,9 @@ async function soundSheet(){
   const canOut=outs.length>1&&('setSinkId' in HTMLMediaElement.prototype),pct=v=>Math.round(v*100)+'%';
   const tog=(k,b,sm)=>`<div class="set-row"><span class="mid"><b>${b}</b><small>${sm}</small></span><button class="gbtn ${MIC[k]?'primary':''}" data-act="mic-tog" data-k="${k}">${MIC[k]?'Вкл':'Выкл'}</button></div>`;
   sheet(`<h2>🎙 Микрофон и звук</h2>
+    <div class="section-t set-sec">Качество звонков</div>
+    <div class="seg">${[['save','Экономия'],['auto','Авто'],['hd','Максимальное']].map(([k,n])=>`<button class="${callQ()===k?'on':''}" data-act="callq" data-v="${k}">${n}</button>`).join('')}</div>
+    <p class="hint">${callQ()==='hd'?'HD-голос 96 кбит/с и видео Full HD — самый чистый звук и картинка. Нужен хороший интернет':callQ()==='save'?'Меньше трафика: голос 32 кбит/с, видео попроще. Для мобильного интернета и роуминга':'Голос 64 кбит/с'+(S.me.pro?' (Pro — 96)':'')+', видео подстраивается под интернет само'}</p>
     <div class="section-t set-sec">Шумоподавление</div>
     <div class="seg mic-seg">${[['off','Выкл'],['std','Обычное'],['strong','Сильное'],['max','Максимум']].map(([k,n])=>`<button class="${MIC.ns===k?'on':''}" data-act="mic-ns" data-v="${k}">${n}</button>`).join('')}</div>
     <p class="hint">${MIC.ns==='max'?'Нейросеть убирает всё, кроме вашего голоса: шум улицы, музыку, клавиатуру, гул, эхо комнаты, а вместе с «отсечкой фона» — и чужие голоса вдалеке.':MIC.ns==='strong'?'Нейросеть полегче — для слабых телефонов. Убирает шумы, гул и клавиатуру.':MIC.ns==='std'?'Встроенное шумоподавление браузера.':'Микрофон как есть, без обработки.'}</p>
@@ -2538,7 +2611,7 @@ function padSheet(){
     ${PAD.own.length?`<button class="gbtn" data-act="pad-editmode" style="margin-top:8px">${PAD.edit?'✓ Готово':'✎ Переименовать или удалить'}</button>`:'<p class="hint">Добавьте свой звук из файлов телефона: mp3, m4a или wav. Он хранится только на этом устройстве.</p>'}
     <div class="set-row" style="display:block;margin-top:10px"><b>Громкость звуков</b> <small class="mv">${Math.round(PAD.vol*100)}%</small><input type="range" min="0.1" max="1.5" step="0.05" value="${PAD.vol}" data-pad="vol"></div>
     <div class="set-row"><span class="mid"><b>Слышать самому</b><small>Звук играет и у вас, потише</small></span><button class="gbtn ${PAD.me?'primary':''}" data-act="pad-me">${PAD.me?'Вкл':'Выкл'}</button></div>
-    <div class="btns" style="margin-top:10px"><button class="gbtn" data-act="pad-stop">⏹ Тишина</button><button class="gbtn primary" data-act="closemenu">Готово</button></div>
+    <div class="btns" style="margin-top:10px"><button class="gbtn" data-act="pad-stop">Тишина</button><button class="gbtn primary" data-act="closemenu">Готово</button></div>
     <p class="hint pad-cr">Звуки: SFX Kit (CC0) и «Oculus Audio Pack 01» © Oculus VR, LLC, CC BY 4.0</p>`);
 }
 function padEditSheet(id){const s=PAD.own.find(x=>x.id===id);if(!s)return;
@@ -2547,7 +2620,7 @@ function padEditSheet(id){const s=PAD.own.find(x=>x.id===id);if(!s)return;
     <label class="field"><span>Значок (эмодзи)</span><input class="input" id="padEm" maxlength="8" value="${esc(s.e)}"></label>
     <div class="btns"><button class="gbtn danger" data-act="pad-del" data-id="${esc(id)}">Удалить</button><button class="gbtn" data-act="pad-play" data-id="${esc(id)}">▶︎</button><button class="gbtn primary" data-act="pad-save" data-id="${esc(id)}">Сохранить</button></div>`)}
 
-const camC=(facing)=>(isLite()||(touch&&GC&&GC.peers.size>2))?{facingMode:facing||'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:24}}:(touch?{facingMode:facing||'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}:{facingMode:facing||'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}});
+const camC=(facing)=>callQ()==='hd'&&!isLite()&&!(GC&&GC.peers.size>3)?{facingMode:facing||'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}:(callQ()==='save'||isLite()||(touch&&GC&&GC.peers.size>2))?{facingMode:facing||'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:24}}:(touch?{facingMode:facing||'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}:{facingMode:facing||'user',width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}});
 async function getMedia(video){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Браузер не даёт доступ к микрофону. Открой сайт по https.');
   let st;
@@ -2565,9 +2638,12 @@ async function getMedia(video){
 /* voice: Opus at 48 kbit/s (full-band, clean), with forward error correction so short network hiccups are not heard.
    On top of that every packet also carries a copy of the previous one (RED, RFC 2198 — what Google Meet and Jitsi use):
    a lost packet is rebuilt from the next one, so even 20–30 % loss on mobile internet sounds whole. */
+/* call quality: «Авто», «Экономия трафика», «Максимальное» (HD-голос 96 кбит/с, видео Full HD) */
+const callQ=()=>store.get('callq','auto');
+const voiceK=()=>callQ()==='save'?32:callQ()==='hd'?96:(S.me&&S.me.pro?96:64);
 function tuneSdp(sdp,kbps){
   const m=/a=rtpmap:(\d+) opus\/48000/i.exec(sdp);if(!m)return sdp;const pt=m[1];
-  const extra=`maxaveragebitrate=${Math.max(kbps||48,S.me&&S.me.pro?64:0)*1000};useinbandfec=1;usedtx=0;stereo=0;maxplaybackrate=48000`;
+  const extra=`maxaveragebitrate=${voiceK()*1000};useinbandfec=1;usedtx=0;stereo=0;maxplaybackrate=48000`;
   const re=new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`);
   if(re.test(sdp))return sdp.replace(re,(all,p)=>`a=fmtp:${pt} `+p.split(';').filter(x=>!/^(maxaveragebitrate|useinbandfec|usedtx|stereo|maxplaybackrate)=/.test(x.trim())).concat(extra).join(';'));
   return sdp.replace(m[0],m[0]+`\r\na=fmtp:${pt} ${extra}`);
@@ -2718,13 +2794,15 @@ function tuneSenders(){
   if(CALL.screen){e.maxBitrate=bad?1000e3:mid?2500e3:lite?2500e3:5000e3;e.maxFramerate=bad?12:mid?20:30;e.scaleResolutionDownBy=1}
   else{e.maxBitrate=bad?250e3:mid?900e3:lite?1200e3:touch?2500e3:3500e3;e.maxFramerate=bad?15:lite?24:30;e.scaleResolutionDownBy=bad?2.5:1;
     if(BAT.low){e.maxBitrate=Math.min(e.maxBitrate,1200e3);e.maxFramerate=Math.min(e.maxFramerate,20)}}
+  if(callQ()==='save'){e.maxBitrate=Math.min(e.maxBitrate,CALL.screen?800e3:500e3);e.maxFramerate=Math.min(e.maxFramerate,20)}
+  else if(callQ()==='hd'&&!bad){e.maxBitrate=Math.round(e.maxBitrate*(mid?1.2:1.7))}
   e.priority='high';
   /* on a weak network keep the picture smooth (lower sharpness) instead of freezing */
   p.degradationPreference=CALL.screen?'maintain-resolution':bad?'maintain-framerate':'balanced';
   sd.setParameters(p).catch(()=>{});
   /* the voice always goes first: on a weak network the picture gives way, the voice keeps enough room for itself and its copy
      (the jitter buffer and the voice bitrate are tuned per connection by netWatch below) */
-  if(CALL.va){const ap=CALL.va.sender.getParameters();if(ap.encodings&&ap.encodings[0]){ap.encodings[0].maxBitrate=bad?28e3:mid?36e3:S.me.pro?64e3:48e3;ap.encodings[0].priority='high';ap.encodings[0].networkPriority='high';CALL.va.sender.setParameters(ap).catch(()=>{})}}
+  if(CALL.va){const ap=CALL.va.sender.getParameters();if(ap.encodings&&ap.encodings[0]){ap.encodings[0].maxBitrate=bad?28e3:mid?36e3:voiceK()*1e3;ap.encodings[0].priority='high';ap.encodings[0].networkPriority='high';CALL.va.sender.setParameters(ap).catch(()=>{})}}
 }
 /* ---------- netWatch: every 2.5 s, for every live connection (private call, group call, voice channel) ----------
    • what I HEAR: lost and «patched» (concealed) voice and the jitter → the jitter buffer: deeper only as much as needed
@@ -2747,7 +2825,7 @@ async function netWatchPc(pc,isCall){if(!pc||pc.connectionState==='closed')retur
   if(isCall||rl==null)return;const q=rl>.08||(rtt||0)>.6?'bad':rl>.025||(rtt||0)>.3?'mid':'good';
   if(q===w.q)return;if(q==='good'&&w.q&&(w.good=(w.good||0)+1)<3)return;w.good=0;w.q=q;
   try{pc.getSenders().forEach(sd=>{if(!sd.track||sd.track.kind!=='audio')return;const ap=sd.getParameters();if(!ap.encodings||!ap.encodings[0])return;
-    ap.encodings[0].maxBitrate=q==='bad'?24e3:q==='mid'?36e3:S.me.pro?64e3:48e3;ap.encodings[0].priority='high';ap.encodings[0].networkPriority='high';sd.setParameters(ap).catch(()=>{})})}catch(e){}}
+    ap.encodings[0].maxBitrate=q==='bad'?24e3:q==='mid'?36e3:voiceK()*1e3;ap.encodings[0].priority='high';ap.encodings[0].networkPriority='high';sd.setParameters(ap).catch(()=>{})})}catch(e){}}
 setInterval(()=>{if(document.hidden&&!CALL&&!GC&&!VC)return;
   if(CALL&&CALL.pc)netWatchPc(CALL.pc,true);
   if(GC&&GC.peers)GC.peers.forEach(p=>netWatchPc(p.pc,false));
@@ -3828,8 +3906,8 @@ async function animMake(){const A=S.anim;if(!A)return;const b=$('#anGo'),p=$('#a
     else{const pk=await ownPack();const r=await api('/api/packs/add',{pack:pk,img:d});S.packs=r.packs;S.pk=pk;closeLayer();S.stk=true;renderStickers();toast('🎞 Анимированный стикер готов')}
     URL.revokeObjectURL(A.url);S.anim=null}
   catch(e){toast(e.message||'Не получилось');if(b)b.disabled=false;if(p)p.textContent=''}}
-function pickImage(cb){const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=()=>{if(f.files[0])cb(f.files[0])};f.click()}
-function loadImg(file){return new Promise((ok,bad)=>{if(!/^image\//.test(file.type))return bad(new Error('Это не картинка'));const u=URL.createObjectURL(file),i=new Image();i.onload=()=>ok(i);i.onerror=()=>bad(new Error('Не удалось открыть картинку'));i.src=u})}
+function pickImage(cb){const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=async()=>{const x=f.files[0];if(!x)return;try{cb(await normPic(x))}catch(e){toast(e.message)}};f.click()}
+function loadImg(file){return new Promise((ok,bad)=>{if(!isPicFile(file))return bad(new Error('Это не картинка'));const u=URL.createObjectURL(file),i=new Image();i.onload=()=>ok(i);i.onerror=()=>bad(new Error('Не удалось открыть картинку'));i.src=u})}
 
 /* editor: drag to move, pinch or slider to zoom; stickers also get a shape and a caption */
 let ED=null;
@@ -4254,6 +4332,8 @@ document.addEventListener('click',async e=>{
     case 'pet':petSheet();break;
     case 'petadd':try{const r=await api('/api/pet/enable',{chat:S.cur});Object.assign(S.chats[S.cur],r.chat);closeLayer();renderMain();setTimeout(()=>petSheet(),250)}catch(err){toast(err.message)}break;
     case 'pettab':petSheet(el.dataset.v);break;
+    case 'callq':store.set('callq',el.dataset.v);try{tuneSenders();gcTune()}catch(e){}soundSheet();toast(el.dataset.v==='hd'?'Максимальное качество — со следующего звонка полностью':'Готово');break;
+    case 'petsz':store.set('petsz',el.dataset.v);applyUI();petSheet();break;
     case 'petset':{if(el.classList.contains('prolock')){proSheet('Эта вещь для Серийчика — в Manasenger Pro');break}if(el.classList.contains('lock')){toast('Откроется на '+el.title.replace(/\D+/g,'')+'-й день серии 🔥');break}const b={chat:S.cur};b[el.dataset.k]=el.dataset.v;
       if(S.p3d&&S.p3d.el.isConnected){S.p3d.set({[el.dataset.k]:el.dataset.v});document.querySelectorAll('.pet-grid .pet-it.on').forEach(x=>x.classList.remove('on'));el.classList.add('on')}try{const r=await api('/api/pet',b);Object.assign(S.chats[S.cur],r.chat);petSheet();refreshPetBtn()}catch(err){toast(err.message)}break}
     case 'petname':try{const r=await api('/api/pet',{chat:S.cur,name:$('#petName').value});Object.assign(S.chats[S.cur],r.chat);toast('Имя сохранено');refreshPetBtn()}catch(err){toast(err.message)}break;
@@ -4354,6 +4434,14 @@ document.addEventListener('click',async e=>{
     case 'prosend':{const B=S.proBuy||{};if(!B.img||B.busy)break;B.busy=true;proDraw();
       try{S.pro=await api('/api/pro/receipt',{days:B.days,img:B.img});S.proBuy={days:B.days};toast('✅ Чек отправлен — Pro включится после проверки')}catch(err){B.busy=false;toast(err.message)}proDraw();break}
     case 'proring':{const on=store.get('proRing','on')==='off';store.set('proRing',on?'on':'off');proDraw();renderSide();break}
+    case 'status':statusSheet();break;
+    case 'sttab':statusSheet(el.dataset.v);break;
+    case 'stset':{const v=el.dataset.v;if(v&&!S.me.pro){proSheet('Эмодзи и стикер в статусе — в Manasenger Pro');break}try{await meSet({emo:v},v?'Статус на аватарке обновлён':'Убрано с аватарки');statusSheet()}catch(err){toast(err.message)}break}
+    case 'sttsave':{const v=($('#sttIn')||{}).value||'';try{await meSet({stt:v},v.trim()?'Статус сохранён':'Текст статуса убран');statusSheet()}catch(err){toast(err.message)}break}
+    case 'sttclear':try{await meSet(S.me.pro?{stt:'',emo:''}:{stt:''},'Статус убран');statusSheet()}catch(err){toast(err.message)}break;
+    case 'pflook':pfLookSheet();break;
+    case 'pfset':{const k=el.dataset.k,v=el.dataset.v;if(k==='nfx'&&v&&!S.me.pro){proSheet('Эффекты имени — в Manasenger Pro');break}const L=Object.assign({},S.me.pl||{});if(v)L[k]=v;else delete L[k];try{await meSet({pl:L});pfLookSheet()}catch(err){toast(err.message)}break}
+    case 'pfcolor':try{await meSet({color:el.dataset.v});pfLookSheet()}catch(err){toast(err.message)}break;
     case 'proemo':{try{const r=await api('/api/profile',{emo:el.dataset.v});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],r.me);if(!el.dataset.v)delete S.me.emo;proDraw();renderSide();toast(el.dataset.v?'Статус '+el.dataset.v+' установлен':'Статус убран')}catch(err){toast(err.message)}break}
     case 'proredeem':{const v=(($('#procode')||{}).value||'').trim();if(!v)break;try{S.pro=await api('/api/pro/redeem',{code:v});S.me.pro=S.pro.on||undefined;toast('🎉 Manasenger Pro включён');proSheet()}catch(err){toast(err.message)}break}
     case 'propay':if(S.pro&&S.pro.pay)window.open(S.pro.pay,'_blank','noopener');break;
@@ -4501,7 +4589,7 @@ document.addEventListener('click',async e=>{
       try{await api('/api/admin/logout',{userId:el.dataset.id});toast('Готово: человек вышел на всех устройствах');n.textContent='Сеансы завершены';delete el.dataset.sure}catch(err){toast(err.message)}break}
     case 'adm-pass':{const n=el.querySelector('.nm');if(!el.dataset.sure){el.dataset.sure=1;n.textContent='Точно сбросить пароль?';return}
       try{const r=await api('/api/admin/resetpass',{userId:el.dataset.id});delete el.dataset.sure;n.textContent='Сбросить пароль';
-        $('#admRes').innerHTML=`<div class="adm-ann"><b>Временный пароль:</b> <code class="adm-pw">${esc(r.password)}</code><small>Передайте его человеку — пусть войдёт и сменит пароль в настройках</small><div class="btns" style="margin-top:8px"><button class="gbtn" data-act="adm-copy" data-v="${esc(r.password)}">📋 Скопировать</button></div></div>`}catch(err){toast(err.message)}break}
+        $('#admRes').innerHTML=`<div class="adm-ann"><b>Временный пароль:</b> <code class="adm-pw">${esc(r.password)}</code><small>Передайте его человеку — пусть войдёт и сменит пароль в настройках</small><div class="btns" style="margin-top:8px"><button class="gbtn" data-act="adm-copy" data-v="${esc(r.password)}">Скопировать</button></div></div>`}catch(err){toast(err.message)}break}
     case 'annclose':store.set('annSeen',el.dataset.id);{const b=$('#annBar');if(b){b.classList.add('out');setTimeout(()=>b.remove(),300)}}break;
     case 'saveprof':{
       const b={name:$('#pname').value,bio:$('#pbio').value};
@@ -4529,20 +4617,22 @@ document.addEventListener('input',e=>{const id=e.target.id;
   if(id==='anText'&&S.anim){S.anim.text=e.target.value.trim();const t=$('#anTxt');if(t)t.textContent=S.anim.text}
   if(id==='graise'){const b=$('#graisev');if(b)b.textContent=e.target.value;S.graise=+e.target.value}});
 document.addEventListener('change',async e=>{
-  if(e.target.id==='aifile')
+  if(e.target.id==='pfColor'){try{await meSet({color:e.target.value});pfLookSheet()}catch(err){toast(err.message)}return}
+  if(e.target.id==='petCol'){if(!S.me.pro){proSheet('Свой цвет Серийчика — в Manasenger Pro');return}try{if(S.p3d&&S.p3d.el.isConnected)S.p3d.set({color:e.target.value});const r=await api('/api/pet',{chat:S.cur,color:e.target.value});Object.assign(S.chats[S.cur],r.chat);petSheet();refreshPetBtn()}catch(err){toast(err.message)}return}
   if(e.target.id==='uiAcc'){uiSet('acc',e.target.value);custSheet();return}
-  if(e.target.id==='ringOwn'){try{const r=await api('/api/profile',{ring:e.target.value});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],r.me);proDraw();renderSide();toast('Обводка обновлена')}catch(err){toast(err.message)}return}{aiFile(e.target.files[0]);e.target.value='';return}
+  if(e.target.id==='ringOwn'){try{const r=await api('/api/profile',{ring:e.target.value});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],r.me);proDraw();renderSide();toast('Обводка обновлена')}catch(err){toast(err.message)}return}
+  if(e.target.id==='aifile'){aiFile(e.target.files[0]);e.target.value='';return}
   if(e.target.id==='anStart'&&S.anim){S.anim.start=+e.target.value;const v=$('#anVid');if(v)v.currentTime=S.anim.start}
   if(e.target.id==='anZoom'&&S.anim){S.anim.zoom=+e.target.value;const m=$('#anPrev');if(m)m.style.setProperty('--z',S.anim.zoom)}
   if(e.target.id==='anText'&&S.anim){S.anim.text=e.target.value.trim();const t=$('#anTxt');if(t)t.textContent=S.anim.text}
   if(e.target.id==='graise'){const b=$('#graisev');if(b)b.textContent=e.target.value;S.graise=+e.target.value}
-  if(e.target.id==='proFile'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';try{S.proBuy=Object.assign(S.proBuy||{},{img:await shrink(f,1800,.85)});proDraw()}catch(err){toast(err.message)}return}
-  if(e.target.id==='file'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';if(/^video\//.test(f.type)){sendVideoFile(f);return}try{const d=await (S.me.pro?shrink(f,2560,.9):shrink(f));sendMsg(d)}catch(err){toast(err.message)}}
+  if(e.target.id==='proFile'&&e.target.files[0]){let f=e.target.files[0];e.target.value='';try{f=await normPic(f);S.proBuy=Object.assign(S.proBuy||{},{img:await shrink(f,1800,.85)});proDraw()}catch(err){toast(err.message)}return}
+  if(e.target.id==='file'&&e.target.files[0]){let f=e.target.files[0];e.target.value='';if(/^video\//.test(f.type)){sendVideoFile(f);return}try{f=await normPic(f);const d=await (S.me.pro?shrink(f,2560,.9):shrink(f));sendMsg(d)}catch(err){toast(err.message)}}
 });
 /* paste a picture straight into the message box */
 document.addEventListener('paste',async e=>{
   if(e.target.id!=='txt')return;const f=[...(e.clipboardData||{}).files||[]].find(x=>x.type.startsWith('image/'));
-  if(f){e.preventDefault();try{sendMsg(await (S.me.pro?shrink(f,2560,.9):shrink(f)))}catch(err){toast(err.message)}}
+  if(f){e.preventDefault();try{sendMsg(await (S.me.pro?shrink(await normPic(f),2560,.9):shrink(await normPic(f))))}catch(err){toast(err.message)}}
 });
 /* right click on desktop, long press on phones: message menu */
 document.addEventListener('contextmenu',e=>{const sk=e.target.closest('[data-stk]');if(sk){e.preventDefault();stickerMenu(sk.dataset.stk,e.clientX,e.clientY);return}const b=e.target.closest('[data-act="msg"]');if(b&&!e.target.closest('a')){e.preventDefault();msgMenu(b.dataset.id,e.clientX,e.clientY)}});
@@ -4612,3 +4702,6 @@ boot();
     clearTimeout(t);t=setTimeout(()=>{if(box)box.classList.remove('scrolling');box=null},140)},{capture:true,passive:true});
 })();
 
+/* glass sliders in «Оформление»: the change is seen while the finger moves */
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.ui;if(!k)return;const v=+e.target.value;
+  if(k==='ga'){uiSet('ga',100-v);const o=$('#gaV');if(o)o.textContent=v+'%'}else{uiSet(k,v);const o=$('#'+k+'V');if(o)o.textContent=v}});

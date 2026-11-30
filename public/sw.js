@@ -3,7 +3,7 @@
    - The page itself is always asked from the server first (that is how a new version arrives), the saved copy only offline.
    - Pictures (/img/…) and the mask library never change: kept and shown instantly.
    - Push: message and call notifications even when Manasenger is closed. */
-const V='manasenger-v9',APP='mn-app',IMG='mn-img';
+const V='manasenger-v10',APP='mn-app',IMG='mn-img';
 self.addEventListener('install',e=>{self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>![V,APP,IMG].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 async function trim(name,max){const c=await caches.open(name),ks=await c.keys();if(ks.length>max)for(const k of ks.slice(0,ks.length-Math.round(max*.8)))await c.delete(k)}

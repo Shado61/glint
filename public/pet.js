@@ -120,8 +120,11 @@ function material(st,c,id){
   }
 }
 /* o: {days|stage, color, style, hat, eyes, neck, fx, mood, mini} — mini: tiny badge, no effects */
+/* Pro: any colour of your own — the belly and the flame are made from it */
+const mixH=(a,b,k)=>{const p=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),x=p(a),y=p(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*k).toString(16).padStart(2,'0')).join('')};
+function colOf(k){if(COLORS[k])return COLORS[k];if(/^#[0-9a-f]{6}$/i.test(k||''))return {n:'Свой',body:k,belly:mixH(k,'#ffffff',.65),flame:[mixH(k,'#fff7c0',.75),mixH(k,'#000000',.15)]};return COLORS.ember}
 function petSVG(o={}){
-  const c=COLORS[o.color]||COLORS.ember,st=o.stage!=null?o.stage:stageOf(o.days||0),mood=o.mood||'happy',id='pt'+(++uid);
+  const c=colOf(o.color),st=o.stage!=null?o.stage:stageOf(o.days||0),mood=o.mood||'happy',id='pt'+(++uid);
   const sty=STYLES[o.style]?o.style:'gloss',M=material(sty,c,id);
   const acc=(T,k,shine)=>{const it=T[k];if(!it||!it.svg)return '';const s=it.svg(c,id);
     return shine&&!it.flat&&sty!=='toon'&&!o.mini?`<g>${s}</g><clipPath id="${id}${shine}">${s}</clipPath><rect x="0" y="0" width="200" height="200" fill="url(#${id}s)" clip-path="url(#${id}${shine})"/>`:s};
@@ -185,5 +188,5 @@ function petSVG(o={}){
     </g></g>
     ${st===3&&!o.mini?`<path d="M30 60l3 7 7 3-7 3-3 7-3-7-7-3 7-3zM172 90l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="${c.flame[0]}" class="pet-spark"/>`:''}${front}</svg>`;
 }
-window.PET={COLORS,STYLES,HATS,EYES,NECK,FX,STAGES,stageOf,petSVG};
+window.PET={colOf,COLORS,STYLES,HATS,EYES,NECK,FX,STAGES,stageOf,petSVG};
 })();

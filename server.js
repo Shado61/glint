@@ -80,7 +80,7 @@ const COLORS=['#5b8cff','#a35bff','#ff5b9c','#ff8f3d','#26c6a6','#3dbbff','#f2c9
 function hashPass(p,salt=crypto.randomBytes(16).toString('hex')){return {salt,hash:crypto.scryptSync(p,salt,64).toString('hex')}}
 function checkPass(p,rec){const h=crypto.scryptSync(p,rec.salt,64);return crypto.timingSafeEqual(h,Buffer.from(rec.hash,'hex'))}
 const ghost=u=>!!(u&&u.ghost&&isPro(u)); /* Pro «невидимка»: others don't see online, last seen and read marks */
-const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,emo:isPro(u)&&u.emo||undefined,ring:isPro(u)&&u.ring||undefined,avatarVid:isPro(u)&&u.avatarVid||undefined,banner:u.banner||undefined,bannerVid:isPro(u)&&u.bannerVid||undefined,bot:u.bot||undefined});
+const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,emo:isPro(u)&&u.emo||undefined,ring:isPro(u)&&u.ring||undefined,avatarVid:isPro(u)&&u.avatarVid||undefined,banner:u.banner||undefined,bannerVid:isPro(u)&&u.bannerVid||undefined,stt:u.stt||undefined,pl:u.pl||undefined,bot:u.bot||undefined});
 /* message styles: a colour and a frame for your messages, seen by everyone */
 const BUBBLE_STYLES=['','ocean','sunset','grape','mint','candy','lava','neon','galaxy','gold','night','cloud','comic'];
 const BUBBLE_FRAMES=['','hearts','stars','flowers','crown','cat','fire','snow','music','butterfly','lace','rainbow'];
@@ -481,8 +481,17 @@ API['POST /api/profile']=(req,res,b,u)=>{
   if(b.name!==undefined)u.name=cleanName(b.name)||u.username;
   if(b.bio!==undefined)u.bio=String(b.bio||'').slice(0,140);
   /* Pro: an emoji status next to the avatar */
-  if(b.emo!==undefined){const e=String(b.emo||'').trim();if(e&&!isPro(u))throw E(402,'Эмодзи-статус есть в Manasenger Pro');
-    if(e&&(e.length>16||/[\p{L}\p{N}<>&"']/u.test(e)||!/\p{Extended_Pictographic}/u.test(e)))throw E(400,'Нужен один эмодзи');u.emo=e}
+  /* status: any emoji or any sticker picture next to the avatar (Pro), and a short text under the name (everyone) */
+  if(b.emo!==undefined){const e=String(b.emo||'').trim();if(e&&!isPro(u))throw E(402,'Эмодзи и стикер в статусе — в Manasenger Pro');
+    if(e&&!(/^\/img\/[A-Za-z0-9._-]{4,80}$/.test(e)||(e.length<=16&&!/[\p{L}\p{N}<>&"']/u.test(e)&&/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(e))))throw E(400,'Нужен один эмодзи или стикер');u.emo=e}
+  if(b.stt!==undefined){const t=String(b.stt||'').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,70);if(t)u.stt=t;else delete u.stt}
+  /* profile look: colour and layout, everyone sees it */
+  if(b.color!==undefined){const c=String(b.color||'');if(!/^#[0-9a-f]{6}$/i.test(c))throw E(400,'Нужен цвет');u.color=c.toLowerCase()}
+  if(b.pl!==undefined){const x=b.pl&&typeof b.pl==='object'?b.pl:{},o={};
+    const pick=(k,vals)=>{if(vals.includes(x[k])&&x[k]!==vals[0])o[k]=x[k]};
+    pick('ava',['circle','squircle','square']);pick('pos',['left','center']);pick('bn',['norm','tall','short']);pick('nfx',['none','grad','glow','rainbow']);pick('font',['sys','round','serif','mono','hand']);
+    if(o.nfx&&!isPro(u))throw E(402,'Эффекты имени — в Manasenger Pro');
+    if(Object.keys(o).length)u.pl=o;else delete u.pl}
   if(b.avatar!==undefined){const gif=String(b.avatar||'').startsWith('data:image/gif');if(gif&&!isPro(u))throw E(402,'Анимированная аватарка — в Manasenger Pro');
     const a=cleanImg(b.avatar,gif);if(a.length>(gif?2.1e6:300e3))throw E(413,'Аватар слишком большой');u.avatar=a?putImg(a):'';
     if(u.avatarVid){const old=u.avatarVid.slice(7);delete u.avatarVid;mediaDelete(old)}}
@@ -933,7 +942,7 @@ API['POST /api/pet']=(req,res,b,u)=>{
   if(!limit('pet:'+u.id,60,60e3))throw E(429,'Слишком часто');
   const best=c.pet.best||0;
   for(const k of Object.keys(PET_ITEMS))if(b[k]!==undefined){
-    const v=String(b[k]),need=PET_ITEMS[k][v];if(need===undefined)throw E(400,'Нет такой вещи');
+    const v=String(b[k]);let need=PET_ITEMS[k][v];if(k==='color'&&/^#[0-9a-f]{6}$/i.test(v))need='pro';if(need===undefined)throw E(400,'Нет такой вещи');
     if(need==='pro'){if(!isPro(u))throw E(402,'Это есть в Manasenger Pro')}else if(need>best)throw E(403,`Откроется на ${need}-й день серии`);c.pet[k]=v;
   }
   if(b.name!==undefined){const n=cleanName(b.name).slice(0,20);c.pet.name=n||'Серийчик'}
@@ -1096,7 +1105,7 @@ function aiSys(u,tz,extra){
 function aiMsgsOf(b){
   if(b&&b.built)return b.built;
   const all=Array.isArray(b.msgs)?b.msgs:[],last=all[all.length-1]||{};
-  const pic=typeof last.img==='string'&&last.img.length<1.9e6&&/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(last.img);
+  const pic=typeof last.img==='string'&&last.img.length<4e6&&/^data:(image\/(?:jpeg|png|webp|gif|heic|heif|avif));base64,([A-Za-z0-9+/=]+)$/.exec(last.img);
   const msgs=all.slice(-24).map(m=>({r:m.r==='a'?'a':'u',t:String(m.t||'').slice(0,6000)})).filter((m,i,a)=>m.t||(pic&&i===a.length-1));
   while(msgs.length&&msgs[0].r==='a')msgs.shift(); /* Gemini wants the talk to start with the person */
   if(pic&&msgs.length&&!msgs[msgs.length-1].t)msgs[msgs.length-1].t='Что на этом фото? Расскажи подробно.';

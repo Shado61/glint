@@ -23,6 +23,7 @@
   "devDependencies": {
     "esbuild": "^0.28.2",
     "gifenc": "^1.0.3",
+    "heic2any": "^0.0.4",
     "three": "^0.187.0"
   }
 }

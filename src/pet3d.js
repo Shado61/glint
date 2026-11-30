@@ -245,7 +245,7 @@ function fx3d(k,col){
 
 /* ---------- the pet ---------- */
 function build(look){
-  const col=PAL()[look.color]||PAL().ember,days=look.days||0,stage=days>=30?3:days>=7?2:days>=3?1:0;
+  const col=(window.PET&&window.PET.colOf)?window.PET.colOf(look.color):(PAL()[look.color]||PAL().ember),days=look.days||0,stage=days>=30?3:days>=7?2:days>=3?1:0;
   const root=new T.Group(),body=new T.Group(),head=new T.Group(),flame=new T.Group();root.add(body);
   const parts={root,body,head,flame,arms:[],feet:[],eyes:[],cape:null,skirt:null,halo:null,stage};
   const style=look.style||'gloss';
@@ -323,7 +323,7 @@ export function mount(el,look){
   scene.add(new T.HemisphereLight(0xffffff,0x6a5a70,.45));
   const shadow=new T.Mesh(new T.CircleGeometry(1.2,48),new T.ShadowMaterial({opacity:.28}));shadow.rotation.x=-Math.PI/2;shadow.position.y=-1.07;shadow.receiveShadow=true;scene.add(shadow);
   let L=Object.assign({},look),P=build(L),bgObjs=background(L.bg,scene);scene.add(P.root);
-  let FXG=null;const setFx=k=>{if(FXG){scene.remove(FXG);dispose(FXG);FXG=null}if(k&&k!=='none'){FXG=fx3d(k,PAL()[L.color]||PAL().ember);scene.add(FXG)}};setFx(L.fx);
+  let FXG=null;const setFx=k=>{if(FXG){scene.remove(FXG);dispose(FXG);FXG=null}if(k&&k!=='none'){FXG=fx3d(k,(window.PET&&window.PET.colOf)?window.PET.colOf(L.color):(PAL()[L.color]||PAL().ember));scene.add(FXG)}};setFx(L.fx);
   /* the camera: everything the pet wears is in the frame, whatever the size of the window */
   const camT={y:.05,d:5.2},bx=new T.Box3(),tb=new T.Box3();
   function fit(){bx.makeEmpty();P.root.updateMatrixWorld(true);

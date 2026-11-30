@@ -1585,9 +1585,9 @@ html.cust:not(.light):not([data-pal=blue]){--glass:rgba(var(--g1),.97);--glass2:
 html.cust:not(.light):not([data-pal=blue]) body{background:var(--bgp)}
 html.cust[data-pal=amoled]:not(.light) .wall{background:#000}
 /* Liquid Glass: see-through panels with a strong blur and a light edge — on phones too */
-html.ui-glass{--blur:blur(26px) saturate(185%)}
-html.cust.ui-glass:not(.light):not([data-pal=_]){--glass:rgba(var(--g1,27,40,58),.5);--glass2:rgba(var(--g2,44,61,86),.58);--glass3:rgba(var(--g3,62,83,114),.68);--edge:rgba(210,228,255,.3)}
-html.ui-glass.light{--glass:rgba(244,248,253,.5);--glass2:rgba(250,252,255,.62);--glass3:rgba(255,255,255,.75)}
+html.ui-glass{--blur:blur(var(--gb,26px)) saturate(185%)}
+html.cust.ui-glass:not(.light):not([data-pal=_]){--glass:rgba(var(--g1,27,40,58),var(--ga,.5));--glass2:rgba(var(--g2,44,61,86),calc(var(--ga,.5) + .08));--glass3:rgba(var(--g3,62,83,114),calc(var(--ga,.5) + .18));--edge:rgba(210,228,255,.3)}
+html.ui-glass.light{--glass:rgba(244,248,253,var(--ga,.5));--glass2:rgba(250,252,255,calc(var(--ga,.5) + .12));--glass3:rgba(255,255,255,calc(var(--ga,.5) + .25))}
 html.ui-glass .glass::before{display:block!important}
 html.ui-glass .glass{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(255,255,255,.04),var(--shadow)}
 /* Matte: no blur anywhere — the fastest */
@@ -1637,3 +1637,47 @@ html.ui-noanim *,html.ui-noanim *::before,html.ui-noanim *::after{animation-dura
 .ghud.cb2d{overflow-anchor:none}
 /* ================= speed: lists draw only what is on the screen ================= */
 .side .list>.row,.side .row.chat{content-visibility:auto;contain-intrinsic-size:auto 68px}
+
+/* ===== more customization: text size, font, message shape, avatar shape, density ===== */
+html.fs-s body{font-size:14px}html.fs-s .bub{font-size:14px}
+html.fs-l body{font-size:16.5px}html.fs-l .bub{font-size:17px}html.fs-l .row .nm{font-size:16.5px}
+html.fs-xl body{font-size:18px}html.fs-xl .bub{font-size:19.5px}html.fs-xl .row .nm{font-size:18px}
+html.font-round{--f:ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Quicksand",system-ui,sans-serif,"Noto Color Emoji"}
+html.font-serif{--f:ui-serif,"New York",Georgia,"Times New Roman","Noto Serif",serif,"Noto Color Emoji"}
+html.font-mono{--f:ui-monospace,"SF Mono",Menlo,Consolas,"Roboto Mono",monospace,"Noto Color Emoji"}
+html.font-hand{--f:"Segoe Print","Bradley Hand","Comic Sans MS","Comic Neue",cursive,"Noto Color Emoji"}
+.fnt-round{font-family:ui-rounded,"SF Pro Rounded","Nunito",system-ui}.fnt-serif{font-family:ui-serif,Georgia,serif}.fnt-mono{font-family:ui-monospace,Menlo,Consolas,monospace}.fnt-hand{font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive}
+html.bub-round .bub:not(.stkb){border-radius:26px}
+html.bub-sharp .bub:not(.stkb){border-radius:8px}
+html.bub-cloud .bub:not(.stkb){border-radius:22px 22px 22px 6px}html.bub-cloud .m.me .bub:not(.stkb),html.bub-cloud .me .bub:not(.stkb){border-radius:22px 22px 6px 22px}
+html.avs-squircle .ava,html.avs-squircle .ava img,html.avs-squircle .ava video{border-radius:30%!important}
+html.avs-square .ava,html.avs-square .ava img,html.avs-square .ava video{border-radius:12%!important}
+.ava.sh-squircle,.ava.sh-squircle img,.ava.sh-squircle video{border-radius:30%}
+.ava.sh-square,.ava.sh-square img,.ava.sh-square video{border-radius:12%}
+html.ui-dense .msgs .m{margin-top:1px!important;margin-bottom:1px!important}html.ui-dense .bub{padding:6px 10px 5px}
+html.ui-wide .m{max-width:min(92%,760px)}
+html.ui-notime .bub .meta time,html.ui-notime .bub .meta .tm{display:none}
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 auto}
+/* status */
+.ava .emo.stk{background:none;padding:0}.ava .emo.stk img{width:1.35em;height:1.35em;object-fit:contain;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.ava.l .emo.stk img,.ava.xl .emo.stk img{width:1.6em;height:1.6em}
+.pf-st{display:inline-flex;align-items:center;gap:6px;margin:10px 18px 0;padding:6px 12px;border-radius:999px;background:var(--glass3);color:var(--fg);font-size:13.5px;max-width:calc(100% - 36px);text-align:left}
+.pf-st img{width:22px;height:22px;object-fit:contain}.pf-st span{font-size:17px;line-height:1}.pf-st b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-st.add{color:var(--fg2)}.pf-st.add svg{width:16px;height:16px}
+.st-cur{display:flex;align-items:center;gap:14px;margin:6px 0 10px}
+.re-grid button.on,.re-stk button.on{background:var(--acc);border-radius:12px}
+.pro-tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:linear-gradient(135deg,#ffd36b,#ff7ac8);color:#2a1630;vertical-align:middle}
+.pf-bnbtn svg{width:19px;height:19px}
+/* profile look */
+.pf-hero.pfb-tall .pf-bn{height:min(80vw,360px)}.pf-hero.pfb-short .pf-bn{height:min(36vw,150px)}
+.pf-hero.pfl-center .pf-id{flex-direction:column;align-items:center;text-align:center}.pf-hero.pfl-center .pf-nm{text-align:center;padding-bottom:0}
+.pf-hero.pfl-center .pf-st{display:flex;width:max-content;margin-left:auto;margin-right:auto}.pf-hero.pfl-center .pf-bio{text-align:center}
+.pff-round h3{font-family:ui-rounded,"SF Pro Rounded","Nunito",system-ui}.pff-serif h3{font-family:ui-serif,Georgia,serif}.pff-mono h3{font-family:ui-monospace,Menlo,Consolas,monospace}.pff-hand h3{font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive}
+.nfx-grad{background:linear-gradient(90deg,var(--c,#5b8cff),#ff7ac8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.nfx-glow{text-shadow:0 0 12px var(--c,#5b8cff),0 0 2px #fff}
+.nfx-rainbow{background:linear-gradient(90deg,#ff5f6d,#ffc371,#47e891,#3ec7ff,#a66bff,#ff5f6d);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:nfxR 4s linear infinite}
+@keyframes nfxR{to{background-position:200% 0}}
+html.ui-noanim .nfx-rainbow{animation:none}
+.pf-prev{pointer-events:none;border-radius:24px;overflow:hidden;margin:-4px -6px 8px;border:1px solid var(--edge2)}.pf-prev .pf-hero{margin:0 0 12px}
+/* pet size in the chat */
+html.pet-s .pet-float{width:46px;height:46px}html.pet-l .pet-float{width:88px;height:88px}html.pet-xl .pet-float{width:112px;height:112px}
