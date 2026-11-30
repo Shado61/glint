@@ -1572,3 +1572,68 @@ body.in-game .mini-call{z-index:46}
 .prof.has-bn{margin-top:-52px}.prof.has-bn>.ava,.prof.has-bn>button>.ava{box-shadow:0 0 0 4px var(--bg2,#141a2b)}
 .ava video{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
 .pf-banner video{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}.pf-banner{overflow:hidden}
+
+/* ================= the look of the app (Оформление) ================= */
+/* panel colours by palette (dark theme): channels of the panels, the bubbles of others and the page */
+html.cust{--g1:27,40,58;--g2:44,61,86;--g3:62,83,114;--gt:52,72,100;--bgp:#121b28}
+html.cust[data-pal=graphite]{--g1:30,31,35;--g2:44,46,52;--g3:60,63,70;--gt:50,52,58;--bgp:#141518}
+html.cust[data-pal=violet]{--g1:38,28,58;--g2:56,42,84;--g3:76,58,112;--gt:66,50,98;--bgp:#1a1326}
+html.cust[data-pal=forest]{--g1:22,44,38;--g2:34,64,55;--g3:48,86,74;--gt:40,74,64;--bgp:#0f1d19}
+html.cust[data-pal=wine]{--g1:52,24,34;--g2:74,36,50;--g3:98,50,68;--gt:86,42,58;--bgp:#1f0e14}
+html.cust[data-pal=amoled]{--g1:8,8,10;--g2:22,22,26;--g3:38,38,44;--gt:30,30,36;--bgp:#000000}
+html.cust:not(.light):not([data-pal=blue]){--glass:rgba(var(--g1),.97);--glass2:rgba(var(--g2),.97);--glass3:rgba(var(--g3),.98);--theirs:rgba(var(--gt),.94)}
+html.cust:not(.light):not([data-pal=blue]) body{background:var(--bgp)}
+html.cust[data-pal=amoled]:not(.light) .wall{background:#000}
+/* Liquid Glass: see-through panels with a strong blur and a light edge — on phones too */
+html.ui-glass{--blur:blur(26px) saturate(185%)}
+html.cust.ui-glass:not(.light):not([data-pal=_]){--glass:rgba(var(--g1,27,40,58),.5);--glass2:rgba(var(--g2,44,61,86),.58);--glass3:rgba(var(--g3,62,83,114),.68);--edge:rgba(210,228,255,.3)}
+html.ui-glass.light{--glass:rgba(244,248,253,.5);--glass2:rgba(250,252,255,.62);--glass3:rgba(255,255,255,.75)}
+html.ui-glass .glass::before{display:block!important}
+html.ui-glass .glass{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(255,255,255,.04),var(--shadow)}
+/* Matte: no blur anywhere — the fastest */
+html.ui-solid{--blur:none}
+html.cust.ui-solid:not(.light):not([data-pal=_]){--glass:rgba(var(--g1,27,40,58),.985);--glass2:rgba(var(--g2,44,61,86),.985);--glass3:rgba(var(--g3,62,83,114),.99)}
+html.ui-solid.light{--glass:rgba(240,245,251,.99);--glass2:rgba(248,250,254,.99);--glass3:#fff}
+html.ui-solid .glass::before{display:none}
+html.ui-solid *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* roundness */
+html.r-sharp{--r:10px;--r2:8px}html.r-round{--r:30px;--r2:22px}
+html.r-sharp .gbtn,html.r-sharp .input,html.r-sharp .row{border-radius:8px}
+/* what to show */
+html.ui-nostories .stories{display:none!important}
+html.ui-nofire .row .fire{display:none!important}
+html.ui-nodots .ava .dot{display:none!important}
+html.ui-compact .side .row{padding:6px 10px}html.ui-compact .side .row .ava:not(.xs){width:40px;height:40px;font-size:15px}
+html.ui-noanim *,html.ui-noanim *::before,html.ui-noanim *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+/* the look sheet */
+.ui-styles{display:flex;flex-direction:column;gap:8px}.ui-styles button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:16px;background:rgba(127,127,127,.12);color:inherit;text-align:left;border:2px solid transparent}
+.ui-styles button.on{border-color:var(--acc)}.ui-styles small{opacity:.7}
+.ui-dots{display:flex;flex-wrap:wrap;gap:10px}.ui-dots button,.ui-own{width:38px;height:38px;border-radius:50%;background:var(--c);border:3px solid transparent;position:relative;cursor:pointer}
+.ui-dots .on{border-color:var(--fg)}.ui-own input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.ui-own::after{content:"+";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:900;text-shadow:0 1px 2px #000}
+.ui-pals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ui-pals button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:14px;background:rgba(127,127,127,.1);border:2px solid transparent;color:inherit}
+.ui-pals button.on{border-color:var(--acc)}.ui-pals i{width:100%;height:28px;border-radius:9px}
+.pal-blue{background:linear-gradient(135deg,#1b283a,#3e5372)}.pal-graphite{background:linear-gradient(135deg,#1e1f23,#3c3f46)}.pal-violet{background:linear-gradient(135deg,#261c3a,#4c3a70)}
+.pal-forest{background:linear-gradient(135deg,#162c26,#30564a)}.pal-wine{background:linear-gradient(135deg,#341822,#623244)}.pal-amoled{background:linear-gradient(135deg,#000,#26262c)}
+/* ================= profile like TikTok: a big banner over the whole top, the avatar at the side ================= */
+.pf-hero{position:relative;margin:-22px -22px 10px}
+.pf-bn{position:relative;height:min(58vw,260px);background:var(--c);background:radial-gradient(circle at 25% 20%,color-mix(in srgb,var(--c) 75%,#fff),var(--c) 45%,#0b1020);border-radius:28px 28px 0 0;overflow:hidden}
+.pf-bn img,.pf-bn video{width:100%;height:100%;object-fit:cover;display:block}
+.pf-bn::after{content:"";position:absolute;left:0;right:0;bottom:0;height:55%;background:linear-gradient(transparent,var(--glass2));pointer-events:none}
+.pf-bnbtn{position:absolute;right:12px;top:12px;z-index:2;width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:17px}
+.pf-id{position:relative;z-index:2;display:flex;align-items:flex-end;gap:14px;padding:0 18px;margin-top:-58px}
+.pf-id .ava.xl{width:104px;height:104px;font-size:40px;box-shadow:0 0 0 4px var(--glass2);flex:none}.pf-avb{padding:0;background:none;border-radius:50%}
+.pf-nm{min-width:0;padding-bottom:8px;text-align:left}.pf-nm h3{margin:0;font-size:22px;line-height:1.15;overflow:hidden;text-overflow:ellipsis}.pf-nm small{color:var(--fg2);display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-bio{margin:10px 18px 0;text-align:left}
+.pf-cust{display:flex;gap:6px;overflow-x:auto;padding:12px 18px 2px;scrollbar-width:none}.pf-cust .gbtn{flex:none;white-space:nowrap;padding:8px 12px;font-size:13px}
+@media (max-width:760px){.pf-hero{margin:-22px -22px 10px}.pf-bn{border-radius:28px 28px 0 0}}
+/* ================= 2D chess: nothing moves when the text changes ================= */
+.ghud.cb2d .g-status{height:58px;flex-wrap:nowrap;overflow:hidden;align-content:center}
+.ghud.cb2d .g-status b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ghud.cb2d .g-status small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb-bar{height:42px;min-height:42px}.cb-hist{height:26px;min-height:26px;box-sizing:border-box}
+.cb-wrap{--sz:min(96vw,calc(100svh - 250px - var(--safe-t,0px) - var(--safe-b,0px)),640px)}
+@supports not (height:100svh){.cb-wrap{--sz:min(96vw,calc(100vh - 250px - var(--safe-t,0px) - var(--safe-b,0px)),640px)}}
+.cb.my .cb-sq[data-own]:hover .cb-pc{transform:none}@media (hover:hover){.cb.my .cb-sq[data-own]:hover .cb-pc{transform:scale(1.06)}}
+.ghud.cb2d{overflow-anchor:none}
+/* ================= speed: lists draw only what is on the screen ================= */
+.side .list>.row,.side .row.chat{content-visibility:auto;contain-intrinsic-size:auto 68px}
