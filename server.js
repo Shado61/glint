@@ -82,8 +82,8 @@ function checkPass(p,rec){const h=crypto.scryptSync(p,rec.salt,64);return crypto
 const ghost=u=>!!(u&&u.ghost&&isPro(u)); /* Pro «невидимка»: others don't see online, last seen and read marks */
 const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,emo:isPro(u)&&u.emo||undefined,ring:isPro(u)&&u.ring||undefined,avatarVid:isPro(u)&&u.avatarVid||undefined,banner:u.banner||undefined,bannerVid:isPro(u)&&u.bannerVid||undefined,stt:u.stt||undefined,pl:u.pl||undefined,bot:u.bot||undefined});
 /* message styles: a colour and a frame for your messages, seen by everyone */
-const BUBBLE_STYLES=['','ocean','sunset','grape','mint','candy','lava','neon','galaxy','gold','night','cloud','comic'];
-const BUBBLE_FRAMES=['','hearts','stars','flowers','crown','cat','fire','snow','music','butterfly','lace','rainbow'];
+const BUBBLE_STYLES=['','ocean','sunset','grape','mint','candy','lava','neon','galaxy','gold','night','cloud','comic','aurora','holo','rainbow','peach','coral','berry','sky','ice','matcha','forest','coffee','rosegold','sakura','bubblegum','midnight','cyber','terminal','pixel','paper','marble','chrome','denim','glass','outline','love','lemon'];
+const BUBBLE_FRAMES=['','hearts','stars','flowers','crown','cat','fire','snow','music','butterfly','lace','rainbow','glow','bow','game','moon','ghost','leaf','coffee','money','rocket','paw','dashed','double'];
 function readFor(c,uid){const r=c.read||{},o={};for(const k in r)if(k===uid||!ghost(DB.users[k]))o[k]=r[k];return o}
 function chatFor(c,uid){
   const ms=DB.msgs[c.id]||[],last=ms[ms.length-1]||null;

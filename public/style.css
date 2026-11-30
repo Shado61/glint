@@ -1681,3 +1681,70 @@ html.ui-noanim .nfx-rainbow{animation:none}
 .pf-prev{pointer-events:none;border-radius:24px;overflow:hidden;margin:-4px -6px 8px;border:1px solid var(--edge2)}.pf-prev .pf-hero{margin:0 0 12px}
 /* pet size in the chat */
 html.pet-s .pet-float{width:46px;height:46px}html.pet-l .pet-float{width:88px;height:88px}html.pet-xl .pet-float{width:112px;height:112px}
+/* ===== message styles v2: more designs, and a light glossy edge on every coloured style ===== */
+.bub[class*=" bs-"]{box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 16px -10px rgba(0,0,0,.55)}
+.bub.bs-ocean,.bub.bs-sunset,.bub.bs-grape,.bub.bs-mint,.bub.bs-lava,.bub.bs-candy{text-shadow:0 1px 1px rgba(0,0,0,.12)}
+
+.bub.bs-aurora,.m.me .bub.bs-aurora{background:linear-gradient(120deg,#16a085,#2c7be5,#8e44ad,#16a085);background-size:300% 300%;color:#fff;border-color:rgba(255,255,255,.3);animation:bsMove 9s ease infinite}
+.bub.bs-holo,.m.me .bub.bs-holo{background:linear-gradient(120deg,#ffd1ff,#c2f0ff,#d6ffd1,#fff1c2,#ffd1ff);background-size:300% 300%;color:#2a2340;border-color:#fff;animation:bsMove 7s linear infinite}
+.bub.bs-rainbow,.m.me .bub.bs-rainbow{background:linear-gradient(90deg,#ff5f6d,#ffa63d,#ffe14d,#47e891,#3ec7ff,#a66bff,#ff5f6d);background-size:400% 100%;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);border-color:rgba(255,255,255,.4);animation:bsMove 10s linear infinite}
+@keyframes bsMove{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+html.ui-noanim .bub[class*=" bs-"],.lite .bub[class*=" bs-"]{animation:none!important}
+.bub.bs-peach,.m.me .bub.bs-peach{background:linear-gradient(135deg,#ffb199,#ff6f91);color:#fff;border-color:rgba(255,255,255,.35)}
+.bub.bs-coral,.m.me .bub.bs-coral{background:linear-gradient(135deg,#ff9966,#ff5e62);color:#fff;border-color:rgba(255,255,255,.35)}
+.bub.bs-berry,.m.me .bub.bs-berry{background:linear-gradient(135deg,#8e2de2,#4a00e0);color:#fff;border-color:rgba(255,255,255,.3)}
+.bub.bs-sky,.m.me .bub.bs-sky{background:linear-gradient(135deg,#c2e9fb,#a1c4fd);color:#12304f;border-color:#fff}
+.bub.bs-ice,.m.me .bub.bs-ice{background:linear-gradient(160deg,#f3fbff,#cfeaff 60%,#b6dcff);color:#163152;border:1.5px solid #fff;box-shadow:0 0 12px rgba(160,215,255,.5),inset 0 1px 0 #fff}
+.bub.bs-matcha,.m.me .bub.bs-matcha{background:linear-gradient(135deg,#dcefd5,#9fcb98);color:#1f3a1c;border-color:#eaf7e4}
+.bub.bs-forest,.m.me .bub.bs-forest{background:linear-gradient(135deg,#1e5b4f,#3f8f5f);color:#eafff1;border-color:rgba(200,255,220,.25)}
+.bub.bs-coffee,.m.me .bub.bs-coffee{background:linear-gradient(135deg,#7b5640,#3e2a1f);color:#ffeedd;border-color:rgba(255,220,190,.25)}
+.bub.bs-rosegold,.m.me .bub.bs-rosegold{background:linear-gradient(135deg,#f7d8cf,#d99a8b);color:#4a2420;border-color:#fde9e3}
+.bub.bs-sakura,.m.me .bub.bs-sakura{background:radial-gradient(circle at 30% 40%,rgba(255,255,255,.75) 1.6px,transparent 2.4px) 0 0/26px 26px,radial-gradient(circle at 70% 75%,rgba(255,170,200,.9) 2px,transparent 3px) 0 0/34px 34px,linear-gradient(135deg,#ffe3ee,#ffb8d2);color:#5a1f38;border-color:#fff}
+.bub.bs-bubblegum,.m.me .bub.bs-bubblegum{background:radial-gradient(circle,rgba(255,255,255,.55) 2px,transparent 2.6px) 0 0/14px 14px,linear-gradient(135deg,#c7a6ff,#ff9ed8);color:#fff;text-shadow:0 1px 1px rgba(80,0,80,.25);border-color:rgba(255,255,255,.5)}
+.bub.bs-midnight,.m.me .bub.bs-midnight{background:radial-gradient(circle at 90% 10%,rgba(255,244,200,.35),transparent 40%),linear-gradient(160deg,#0b1a3a,#050a18);color:#dfe8ff;border-color:rgba(150,180,255,.25)}
+.bub.bs-cyber,.m.me .bub.bs-cyber{background:linear-gradient(135deg,#1a0b2e,#2b0f45);color:#ffd6ff;border:1.5px solid #ff3df2;box-shadow:0 0 12px rgba(255,61,242,.5),inset 0 0 10px rgba(120,60,255,.35)}
+.bub.bs-terminal,.m.me .bub.bs-terminal{background:#060906;color:#39ff6a;border:1px solid #1f5f2a;font-family:ui-monospace,Menlo,Consolas,monospace;text-shadow:0 0 6px rgba(57,255,106,.55)}
+.bub.bs-pixel,.m.me .bub.bs-pixel{background:#2b2d42;color:#f8f8f2;border:0;border-radius:4px!important;font-family:ui-monospace,Menlo,Consolas,monospace;box-shadow:0 -3px 0 #f8f8f2,0 3px 0 #f8f8f2,-3px 0 0 #f8f8f2,3px 0 0 #f8f8f2,4px 4px 0 3px #000}
+.bub.bs-paper,.m.me .bub.bs-paper{background:linear-gradient(90deg,transparent 18px,rgba(240,90,90,.45) 18px,rgba(240,90,90,.45) 19px,transparent 19px),repeating-linear-gradient(#fffdf5 0 20px,#cfe0f5 20px 21px);color:#1d2a44;border-color:#e8e3d3;padding-left:26px}
+.bub.bs-marble,.m.me .bub.bs-marble{background:linear-gradient(115deg,transparent 40%,rgba(160,160,170,.35) 42%,transparent 45%),linear-gradient(35deg,transparent 60%,rgba(170,170,180,.3) 61%,transparent 64%),linear-gradient(135deg,#ffffff,#e9e9ee);color:#222;border-color:#fff}
+.bub.bs-chrome,.m.me .bub.bs-chrome{background:linear-gradient(180deg,#f5f7fa 0%,#c3cbd6 45%,#eef1f5 55%,#9aa5b5 100%);color:#1b2330;border-color:#fff}
+.bub.bs-denim,.m.me .bub.bs-denim{background:repeating-linear-gradient(45deg,rgba(255,255,255,.05) 0 2px,transparent 2px 4px),linear-gradient(135deg,#3c6aa8,#22406b);color:#eef4ff;border:1px solid #1a3355;outline:1.5px dashed rgba(255,214,150,.7);outline-offset:-5px}
+.bub.bs-glass,.m.me .bub.bs-glass{background:linear-gradient(160deg,rgba(255,255,255,.28),rgba(255,255,255,.08));color:var(--fg);border:1px solid rgba(255,255,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px -12px rgba(0,0,0,.6)}
+.bub.bs-outline,.m.me .bub.bs-outline{background:transparent;color:var(--fg);border:2px solid var(--acc);box-shadow:none}
+.bub.bs-love,.m.me .bub.bs-love{background:linear-gradient(135deg,#ff4b6e,#c2185b);color:#fff;border-color:rgba(255,255,255,.35)}
+.bub.bs-lemon,.m.me .bub.bs-lemon{background:linear-gradient(135deg,#fff6a5,#ffd23f);color:#3d3000;border-color:#fffbd6}
+.bub.bs-sky a,.bub.bs-ice a,.bub.bs-matcha a,.bub.bs-rosegold a,.bub.bs-sakura a,.bub.bs-paper a,.bub.bs-marble a,.bub.bs-chrome a,.bub.bs-lemon a,.bub.bs-holo a{color:#2456c4}
+:root.light .bub.bs-glass,:root.light .bub.bs-outline{color:#1d2330}
+/* new frames */
+.bf-glow{box-shadow:0 0 0 1.5px var(--acc),0 0 16px var(--acc)!important;animation:bfGlow 2.4s ease-in-out infinite}
+@keyframes bfGlow{50%{box-shadow:0 0 0 1.5px var(--acc),0 0 4px var(--acc)}}
+html.ui-noanim .bf-glow,.lite .bf-glow{animation:none}
+.bf-bow .bfr::before{content:"🎀";top:-12px;left:50%;margin-left:-9px}
+.bf-game .bfr::before{content:"🎮";transform:rotate(-12deg)}.bf-game .bfr::after{content:"👾";font-size:14px}
+.bf-moon .bfr::before{content:"🌙"}.bf-moon .bfr::after{content:"✨";font-size:13px}
+.bf-ghost .bfr::before{content:"👻";transform:rotate(-10deg)}.bf-ghost .bfr::after{content:"🦇";font-size:14px}
+.bf-leaf .bfr::before{content:"🌿";transform:rotate(-20deg)}.bf-leaf .bfr::after{content:"🍃"}
+.bf-coffee .bfr::before{content:"☕"}.bf-coffee .bfr::after{content:"🍪";font-size:14px}
+.bf-money .bfr::before{content:"💸";transform:rotate(-12deg)}.bf-money .bfr::after{content:"💰";font-size:15px}
+.bf-rocket .bfr::before{content:"🚀";transform:rotate(-8deg)}.bf-rocket .bfr::after{content:"🪐";font-size:15px}
+.bf-paw .bfr::before{content:"🐾"}.bf-paw .bfr::after{content:"🐾";font-size:13px;transform:scaleX(-1)}
+.bf-dashed .bfr{border:2px dashed currentColor;opacity:.55;inset:3px}
+.bf-double .bfr{border:3px double rgba(255,255,255,.8);inset:2px}
+/* text: words are never broken in the middle and bubbles never squeeze into a column of letters */
+.bub,.bub .tx,.bub .txt{overflow-wrap:break-word;word-break:normal}
+.bub a{overflow-wrap:anywhere}
+.m>*{min-width:0}
+.sheet{overflow-wrap:break-word}
+.sheet .seg{flex-wrap:wrap;border-radius:18px;gap:2px}
+.sheet .seg button{flex:1 1 auto;min-width:0;white-space:nowrap;padding:0 10px;overflow:hidden;text-overflow:ellipsis}
+.bopt small{text-align:center;line-height:1.2}
+/* keyboard: the button that hides it */
+.kbdown{display:none}
+.composer.kbon .kbdown{display:grid}
+.kbdown svg{width:20px;height:20px}
+/* phones: no soft shadows under every bubble — scrolling a long chat paints much less */
+@media (pointer:coarse){
+  .bub:not(.bs-neon):not(.bs-cyber):not(.bs-ice):not(.bs-gold):not(.bs-pixel):not(.bs-comic):not([class*=" bf-"]){box-shadow:none}
+  .bub[class*=" bs-"]:not(.bs-neon):not(.bs-cyber):not(.bs-ice):not(.bs-gold):not(.bs-pixel):not(.bs-comic):not([class*=" bf-"]){box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+  .msgs>.m{contain:layout style}
+}

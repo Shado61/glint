@@ -1138,6 +1138,7 @@ function renderMain(){
         <button class="gbtn ic glass cbig" data-act="attach" title="Фото" aria-label="Прикрепить фото">${ic('clip')}</button>
         <div class="comp-in glass pill"><textarea id="txt" rows="1" placeholder="Сообщение" maxlength="4000" aria-label="Сообщение" enterkeyhint="send"></textarea>
  ${c.type!=='self'?`<button class="gbtn ic oncebtn ${S.once?'on':''}" data-act="once" title="На 1 просмотр" aria-label="На 1 просмотр"><b>1</b></button>`:''}
+          <button class="gbtn ic kbdown" data-act="kbhide" title="Скрыть клавиатуру" aria-label="Скрыть клавиатуру">${ic('down')}</button>
           <button class="gbtn ic stkbtn" data-act="stk" title="Стикеры" aria-label="Стикеры">${ic('smile')}</button>
           <button class="sendb" data-act="send" aria-label="Отправить">${ic('send')}</button>
           <button class="sendb recb" id="recb" data-kind="${S.recKind||'voice'}" aria-label="${(S.recKind||'voice')==='round'?'Видеосообщение':'Голосовое сообщение'}" title="Удерживай — запись, нажми — сменить голос/видео">${ic((S.recKind||'voice')==='round'?'camera':'mic')}</button></div>
@@ -1268,8 +1269,8 @@ function reactSheet(id,tab){
   sheet(`<h2>Реакция</h2><div class="re-tabs">${tabs.map(t=>`<button class="${S.reTab===t?'on':''}" data-act="retab" data-id="${id}" data-v="${esc(t)}">${t==='Стикеры'?'🎨 Стикеры':t}</button>`).join('')}</div><div class="re-body">${body}</div>`);
 }
 /* ---------- message styles (colour + frame) ---------- */
-const BSTYLES=[['','Обычный'],['ocean','Океан'],['sunset','Закат'],['grape','Виноград'],['mint','Мята'],['candy','Конфета'],['lava','Лава'],['neon','Неон'],['galaxy','Галактика'],['gold','Золото'],['night','Ночь'],['cloud','Облако'],['comic','Комикс']];
-const BFRAMES=[['','Без рамки'],['hearts','Сердечки'],['stars','Звёзды'],['flowers','Цветы'],['crown','Корона'],['cat','Котик'],['fire','Огонь'],['snow','Снежинки'],['music','Музыка'],['butterfly','Бабочки'],['lace','Кружево'],['rainbow','Радуга']];
+const BSTYLES=[['','Обычный'],['ocean','Океан'],['sunset','Закат'],['grape','Виноград'],['mint','Мята'],['candy','Конфета'],['lava','Лава'],['neon','Неон'],['galaxy','Галактика'],['gold','Золото'],['night','Ночь'],['cloud','Облако'],['comic','Комикс'],['aurora','Аврора'],['holo','Голограмма'],['rainbow','Радуга'],['peach','Персик'],['coral','Коралл'],['berry','Ягода'],['sky','Небо'],['ice','Лёд'],['matcha','Матча'],['forest','Лес'],['coffee','Кофе'],['rosegold','Розовое золото'],['sakura','Сакура'],['bubblegum','Жвачка'],['midnight','Полночь'],['cyber','Кибер'],['terminal','Терминал'],['pixel','Пиксель'],['paper','Тетрадь'],['marble','Мрамор'],['chrome','Хром'],['denim','Джинса'],['glass','Стекло'],['outline','Контур'],['love','Любовь'],['lemon','Лимон']];
+const BFRAMES=[['','Без рамки'],['hearts','Сердечки'],['stars','Звёзды'],['flowers','Цветы'],['crown','Корона'],['cat','Котик'],['fire','Огонь'],['snow','Снежинки'],['music','Музыка'],['butterfly','Бабочки'],['lace','Кружево'],['rainbow','Радуга'],['glow','Сияние'],['bow','Бантик'],['game','Игра'],['moon','Луна'],['ghost','Призрак'],['leaf','Листья'],['coffee','Кофе'],['money','Деньги'],['rocket','Ракета'],['paw','Лапки'],['dashed','Пунктир'],['double','Двойная']];
 function bubbleOf(uid){
   const b=(uid===S.me.id?S.me.bubble:(S.users[uid]||{}).bubble)||null;
   if(!b||(!b.s&&!b.f))return {cls:'',fr:''};
@@ -2982,16 +2983,16 @@ async function flipCam(){
 /* masks in calls: the camera goes through the effect canvas only while a mask or filter is on */
 /* ---------- camera effects (masks, filters, backgrounds) ----------
    The engine (fx.js + the face tracker) is loaded only the first time someone opens effects. */
-const fxState=()=>({mask:'none',filter:'none',bg:'none',beauty:false,tab:'m'});
+const fxState=()=>({mask:'none',filter:'none',bg:'none',beauty:false,tab:'f'});
 const fxOn=st=>!!st&&(st.mask!=='none'||st.filter!=='none'||st.bg!=='none'||st.beauty);
-function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('Не удалось загрузить маски. Проверь интернет.'));document.head.appendChild(s)})}
+function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('Не удалось загрузить эффекты. Проверь интернет.'));document.head.appendChild(s)})}
 let fxLib=null;
 function loadFxLib(){
   if(window.MFX)return Promise.resolve(window.MFX);
   return fxLib||(fxLib=(async()=>{
     if(!window.FACEGEO)await loadScript('/vendor/mp/facegeo.js');
     await loadScript('/fx.js?v='+(MY_V||Date.now()));
-    if(!window.MFX)throw new Error('Не удалось загрузить маски');
+    if(!window.MFX)throw new Error('Не удалось загрузить эффекты');
     window.MFX.onStatus(()=>document.querySelectorAll('.fx-note').forEach(e=>e.outerHTML=fxNoteHTML()));
     return window.MFX;
   })().catch(e=>{fxLib=null;throw e}));
@@ -3002,8 +3003,8 @@ function fxNoteHTML(){
   const M=window.MFX,st=fxNoteFor&&fxNoteFor.st,fx=fxNoteFor&&fxNoteFor.fx&&fxNoteFor.fx();if(!M||!st)return '<div class="fx-note"></div>';
   const cur=M.MASKS.find(m=>m.id===st.mask),need=st.mask!=='none'||st.beauty||st.bg!=='none';
   let t='';
-  if(need&&M.status()==='loading')t='<i class="spin"></i>Загружаем маски… это нужно только один раз';
-  else if(need&&M.status()==='error')t='Маски не загрузились. Проверь интернет и попробуй ещё раз';
+  if(need&&M.status()==='loading')t='<i class="spin"></i>Загружаем эффекты… это нужно только один раз';
+  else if(need&&M.status()==='error')t='Эффекты не загрузились. Проверь интернет и попробуй ещё раз';
   else if(fx&&!fx.ok)t='Этот телефон не поддерживает эффекты';
   else if((st.mask!=='none'||st.beauty)&&fx&&!fx.face&&M.status()==='ready')t='Покажи лицо в камеру 🙂';
   else if(cur&&cur.hint&&st.tab==='m')t=esc(cur.hint)+' 😉';
@@ -3014,10 +3015,9 @@ setInterval(()=>{if(document.hidden||!fxNoteFor)return;const n=document.querySel
 function fxStripHTML(M,st,a){
   const it=(on,k,v,icon,n)=>`<button class="fx-it ${on?'on':''}" ${a}="fx" data-${k}="${v}">${icon}<small>${esc(n)}</small></button>`;
   let row;
-  if(st.tab==='f')row=it(st.beauty,'beauty','1','<span class="fx-em">✨</span>','Бьюти')+M.FILTERS.map(f=>it(st.filter===f.id,'f',f.id,`<span class="fx-sw fl-${f.id}"></span>`,f.n)).join('');
+  if(st.tab!=='b')row=it(st.beauty,'beauty','1','<span class="fx-em">✨</span>','Бьюти')+M.FILTERS.map(f=>it(st.filter===f.id,'f',f.id,`<span class="fx-sw fl-${f.id}"></span>`,f.n)).join('');
   else if(st.tab==='b')row=M.BGS.map(b=>it(st.bg===b.id,'b',b.id,`<span class="fx-em">${b.e}</span>`,b.n)).join('')+it(st.bg==='photo','b','photo',`<span class="fx-em">${ic('image')}</span>`,'Своё фото');
-  else row=M.MASKS.map(m=>it(st.mask===m.id,'m',m.id,`<span class="fx-em">${m.e}</span>`,m.n)).join('');
-  return `${fxNoteHTML()}<div class="seg fx-tabs">${[['m','Маски'],['f','Фильтры'],['b','Фон']].map(([k,n])=>`<button class="${(st.tab||'m')===k?'on':''}" ${a}="tab" data-v="${k}">${n}</button>`).join('')}</div><div class="fx-row" data-tab="${st.tab}">${row}</div>`;
+  return `${fxNoteHTML()}<div class="seg fx-tabs">${[['f','Фильтры'],['b','Фон']].map(([k,n])=>`<button class="${(st.tab||'f')===k?'on':''}" ${a}="tab" data-v="${k}">${n}</button>`).join('')}</div><div class="fx-row" data-tab="${st.tab}">${row}</div>`;
 }
 /* redraw a strip but keep its scroll position */
 function fxRedraw(el,html){const r=el.querySelector('.fx-row'),x=r&&r.dataset.tab,l=r?r.scrollLeft:0;el.innerHTML=html;const n=el.querySelector('.fx-row');if(n&&n.dataset.tab===x)n.scrollLeft=l}
@@ -3036,7 +3036,7 @@ async function rebuildFx(){
   if(!t||!fxOn(CALL.fxs))return;
   const M=await loadFxLib();if(!CALL)return;
   const fx=new M.FX(t,{mirror:false});
-  if(!fx.out){fx.stop();toast('Этот браузер не умеет маски в звонке');CALL.fxs=fxState();return}
+  if(!fx.out){fx.stop();toast('Этот браузер не умеет эффекты в звонке');CALL.fxs=fxState();return}
   const st=CALL.fxs;fx.set(st.mask,st.filter,st.bg==='photo'?'none':st.bg,st.beauty);if(st.bg==='photo'&&CALL.bgImg)fx.setBgImage(CALL.bgImg);CALL.fx=fx;
 }
 async function setCallFx(b){
@@ -3231,7 +3231,7 @@ function renderCall(){
     :btn('c-mic',CALL.mic?'mic':'micOff',CALL.mic?'':'off','',CALL.mic?'Выключить микрофон':'Включить микрофон')+
      btn('c-cam',CALL.cam?'video':'videoOff',CALL.cam?'':'off','',CALL.cam?'Выключить камеру':'Включить камеру')+
      btn('c-spk',SPK.loud?'vol':'vol',SPK.loud?'on':'','',SPK.loud?'Громкая связь включена':'Динамик и громкая связь')+
-     btn('c-fx','mask',fxIsOn?'on':'','','Маски и фильтры')+
+     btn('c-fx','mask',fxIsOn?'on':'','','Фильтры и фон')+
      btn('c-pad','pad','','','Саундпад — смешные звуки')+
      (touch&&CALL.cam?btn('c-flip','flip','','','Сменить камеру'):'')+
      (canShare()?btn('c-screen','screen',CALL.screen?'on':'','',CALL.screen?'Остановить демонстрацию':'Демонстрация экрана'):'')+
@@ -4278,7 +4278,8 @@ document.addEventListener('click',async e=>{
     case 'appupdate':try{sessionStorage.removeItem('mn.upd')}catch(x){}updateNow();break;
     case 'info':infoSheet();break;
     case 'closemenu':closeLayer();break;
-    case 'send':sendMsg();$('#txt')&&!touch&&$('#txt').focus();break;
+    case 'send':{const t0=$('#txt'),had=t0&&document.activeElement===t0;sendMsg();const t1=$('#txt');if(t1&&(had||!touch))t1.focus({preventScroll:true});break}
+    case 'kbhide':{const t=$('#txt');if(t)t.blur();const c=document.querySelector('.composer');if(c)c.classList.remove('kbon');break}
     case 'attach':$('#file').click();break;
     case 'older':loadOlder();break;
     case 'todown':{const b=$('#msgs');if(!b)break;S.below=0;PIN.on=true;
@@ -4705,3 +4706,12 @@ boot();
 /* glass sliders in «Оформление»: the change is seen while the finger moves */
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.ui;if(!k)return;const v=+e.target.value;
   if(k==='ga'){uiSet('ga',100-v);const o=$('#gaV');if(o)o.textContent=v+'%'}else{uiSet(k,v);const o=$('#'+k+'V');if(o)o.textContent=v}});
+
+/* the keyboard stays open after sending: the send button never takes the focus from the message box.
+   A separate button (arrow down) hides the keyboard. */
+document.addEventListener('mousedown',e=>{const b=e.target.closest&&e.target.closest('[data-act="send"],[data-act="emoins"],.stkbtn');if(b&&document.activeElement&&document.activeElement.id==='txt')e.preventDefault()},true);
+document.addEventListener('touchend',e=>{const b=e.target.closest&&e.target.closest('[data-act="send"]');const t=$('#txt');if(b&&t&&document.activeElement===t){e.preventDefault();b.click()}},{capture:true,passive:false});
+document.addEventListener('focusin',e=>{if(e.target.id==='txt'&&touch){const c=document.querySelector('.composer');if(c)c.classList.add('kbon')}});
+document.addEventListener('focusout',e=>{if(e.target.id==='txt'){const c=document.querySelector('.composer');if(c)setTimeout(()=>{if(document.activeElement!==e.target)c.classList.remove('kbon')},60)}});
+/* looping video avatars and banners stop while the app is in the background — less battery and heat */
+document.addEventListener('visibilitychange',()=>{document.querySelectorAll('.ava video,.pf-bn video,.pf-banner video').forEach(v=>{try{document.hidden?v.pause():v.play().catch(()=>{})}catch(e){}})});
