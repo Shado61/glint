@@ -135,7 +135,7 @@ function petOpts(c,mood,big){const p=c.pet||{};return {days:petDays(c),color:p.c
 function petSvgOf(c,mood,big){return window.PET?PET.petSVG(petOpts(c,mood,big)):''}
 function refreshPetBtn(){const c=S.chats[S.cur],b=document.querySelector('.pet-btn');if(b&&c)b.innerHTML=petSvgOf(c);petFloat()}
 /* pat the pet: hearts float up (also when the other person pats it) */
-function petPat(mine){
+function petPat(mine){if(S.p3d&&S.p3d.el.isConnected)S.p3d.react('tap');
   const h=$('#petHearts'),fl=document.querySelector('.pet-float'),btn=document.querySelector('.pet-btn');navigator.vibrate&&navigator.vibrate(8);
   const host=h||(fl&&fl.querySelector('.pf-hearts'))||btn;if(!host)return;
   for(let i=0;i<(h?6:3);i++){const e=document.createElement('i');e.textContent=mine?'💕':'💗';e.style.left=(20+Math.random()*60)+'%';e.style.animationDelay=(i*.08)+'s';host.appendChild(e);setTimeout(()=>e.remove(),1400)}
@@ -192,13 +192,16 @@ addEventListener('resize',()=>{const el=document.querySelector('.pet-float');if(
 function petSheet(tab){
   const c=S.chats[S.cur];if(!c||!c.pet||!window.PET)return;
   const P=PET,p=c.pet,days=petDays(c),st=P.stageOf(days),next=P.STAGES[st+1],mood=petMood(c),peer=peerOf(c);
-  const groups={color:['Цвет',P.COLORS,'ember'],style:['Стиль',P.STYLES,'gloss'],hat:['Шапка',P.HATS,'none'],eyes:['Очки',P.EYES,'none'],neck:['Шея',P.NECK,'none'],fx:['Эффект',P.FX,'none']};
+  const R=window.PET3D;if(!R&&!isLite())pet3dLoad();
+  const groups=Object.assign({color:['Цвет',P.COLORS,'ember'],style:['Материал',P.STYLES,'gloss']},R?{hair:['Причёска',R.HAIR,'none'],top:['Верх',R.TOP,'none'],bottom:['Низ',R.BOTTOM,'none'],shoes:['Обувь',R.SHOES,'none']}:{},
+    {hat:['Шапка',P.HATS,'none'],eyes:['Очки',P.EYES,'none'],neck:['Шея',P.NECK,'none']},R?{pose:['Поза',R.POSE,'idle'],bg:['Фон',R.BG,'none']}:{},{fx:['Эффект',P.FX,'none'],looks:['Образы',null,'']});
   S.petTab=tab||S.petTab||'color';if(!groups[S.petTab])S.petTab='color';
+  if(S.petTab==='looks'&&!S.looks)api('/api/pet/looks').then(r=>{S.looks=r.looks;if(S.petTab==='looks'&&$('#petHero'))petSheet('looks')}).catch(()=>{});
   const grpPet=c.type!=='dm';
   const moodText={happy:grpPet?'Счастлив — сегодня тут уже общались 💕':'Счастлив — вы оба написали сегодня 💕',wait:grpPet?'Ждёт, когда напишет ещё кто-нибудь (нужно хотя бы двое)':(c.streak&&c.streak.me&&c.streak.me.includes(S.me.id)?`Ждёт, когда напишет ${esc(nm(peer))}`:'Ждёт твоего сообщения'),sleep:c.streak?'Спит — сегодня ещё никто не написал':'Загрустил: серия прервалась. Напишите друг другу, чтобы он проснулся'}[mood];
-  const [,T,def]=groups[S.petTab],cur=p[S.petTab]||def,best=p.best||0;
-  const items=Object.keys(T).map(k=>{const it=T[k],lock=(it.need||0)>best,o=Object.assign(petOpts(c,'wait',true),{days:Math.max(days,8)});if(S.petTab!=='fx')o.fx='none';o[S.petTab]=k;
-    return `<button class="pet-it ${cur===k?'on':''} ${lock?'lock':''}" data-act="petset" data-k="${S.petTab}" data-v="${k}" ${lock?`title="Откроется на ${it.need}-й день"`:''}>${P.petSVG(o)}<small>${esc(it.n)}</small>${lock?`<i class="pet-lock">🔒 ${it.need} дн.</i>`:''}</button>`}).join('');
+  const [,T,def]=groups[S.petTab],cur=p[S.petTab]||def,best=p.best||0,svgTab=!!(T&&(T===P.COLORS||T===P.STYLES||T===P.HATS||T===P.EYES||T===P.NECK||T===P.FX));
+  const items=S.petTab==='looks'?looksHTML(c):Object.keys(T).map(k=>{const it=T[k],plock=it.pro&&!S.me.pro,lock=!plock&&!it.pro&&(it.need||0)>best,o=Object.assign(petOpts(c,'wait',true),{days:Math.max(days,8)});if(S.petTab!=='fx')o.fx='none';o[S.petTab]=k;
+    return `<button class="pet-it ${cur===k?'on':''} ${lock?'lock':''} ${plock?'prolock':''} ${svgTab?'':'pet-it3'}" data-act="petset" data-k="${S.petTab}" data-v="${k}" ${lock?`title="Откроется на ${it.need}-й день"`:''}>${svgTab?P.petSVG(o):`<span class="pi3">${PET_ICONS[k]||'✨'}</span>`}<small>${esc(it.n)}</small>${lock?`<i class="pet-lock">🔒 ${it.need} дн.</i>`:plock?'<i class="pet-lock pro">✦ Pro</i>':''}</button>`}).join('');
   const fl=store.get('petfloat','on')==='on';
   sheet(`<div class="pet-hero ${mood}" data-act="petpat" id="petHero">${petSvgOf(c,null,true)}<span class="pet-hearts" id="petHearts"></span></div>
     <div class="pet-name"><input class="input" id="petName" maxlength="20" value="${esc(p.name||'Серийчик')}" aria-label="Имя питомца"><button class="gbtn" data-act="petname" aria-label="Сохранить имя">${ic('check')}</button></div>
@@ -210,8 +213,23 @@ function petSheet(tab){
     <div class="pet-grid">${items}</div>
     <div class="btns"><button class="gbtn" data-act="petrand">🎲 Случайный образ</button></div>
     <p class="pet-mood dim">Нажми на питомца — погладить, поводи пальцем — он следит глазами. Наряд видят все в чате.</p>`);
-  petTilt($('#petHero'));
+  const hero=$('#petHero');
+  if(R&&!isLite()){const look=petLook(c);
+    if(S.p3d&&S.p3d.alive!==false){hero.querySelector('svg')&&hero.querySelector('svg').remove();hero.prepend(S.p3d.el);S.p3d.set(look)}
+    else{const h=R.mount(hero,look);if(h){S.p3d=h;const sv=hero.querySelector('svg');if(sv)sv.remove()}}
+    hero.classList.add('is3d')}
+  else petTilt(hero);
 }
+/* everything the pet wears, for the 3D view */
+function petLook(c){const p=c.pet||{};const o={days:petDays(c),mood:petMood(c)};['color','style','hat','eyes','neck','fx','hair','top','bottom','shoes','pose','bg'].forEach(k=>{if(p[k])o[k]=p[k]});return o}
+let P3L=null;
+function pet3dLoad(){if(P3L||window.PET3D)return P3L;P3L=import('/pet3d.js?v='+((/[?&]v=([\w-]+)/.exec((document.querySelector('script[src*="app.js"]')||{}).src||'')||[])[1]||'1')).then(()=>{if($('#petHero'))petSheet(S.petTab)}).catch(e=>{P3L=null;reportErr(e,'pet3d')});return P3L}
+const PET_ICONS={none:'○',tuft:'🌱',curls:'🌀',mohawk:'🦔',pigtails:'🎀',bangs:'💇',bun:'🍡',afro:'☁️',tee:'👕',hoodie:'🧥',sweater:'🧶',jacket:'🧥',vest:'🦺',cape:'🦸',tux:'🤵',
+  shorts:'🩳',skirt:'👗',jeans:'👖',tutu:'🩰',kilt:'🏴',sneakers:'👟',boots:'👢',slippers:'🩴',rollers:'🛼',gold:'✨',
+  idle:'🙂',wave:'👋',dance:'💃',jump:'🦘',cool:'😎',hug:'🤗',sleep:'😴',studio:'💡',sunset:'🌅',meadow:'🌼',night:'🌙',space:'🪐',party:'🎉',aurora:'🌌'};
+function looksHTML(c){const l=S.looks||[];
+  return `<div class="look-save"><input class="input" id="lookName" maxlength="24" placeholder="Название образа"><button class="gbtn primary" data-act="looksave">Сохранить текущий</button></div>`+
+    (l.length?l.map(x=>`<div class="pet-look-row"><span class="pl-svg">${window.PET?PET.petSVG(Object.assign({days:8,mood:'happy',mini:true},x.look)):''}</span><span class="mid"><b>${esc(x.name)}</b><small>${Object.keys(x.look).length} вещей</small></span><button class="gbtn" data-act="lookuse" data-id="${x.id}">Надеть</button><button class="gbtn ic" data-act="lookdel" data-id="${x.id}" aria-label="Удалить">${ic('trash')}</button></div>`).join(''):'<p class="pet-mood dim">Сохрани наряд — и надевай его одним нажатием на любого своего Серийчика.</p>')}
 /* the big pet turns in 3D after the finger and looks at it */
 function petTilt(h){if(!h)return;
   const set=(x,y)=>{h.style.setProperty('--rx',(y*-16).toFixed(1)+'deg');h.style.setProperty('--ry',(x*20).toFixed(1)+'deg');h.style.setProperty('--lx',x.toFixed(2));h.style.setProperty('--ly',y.toFixed(2))};
@@ -3487,13 +3505,17 @@ document.addEventListener('click',async e=>{
     case 'pet':petSheet();break;
     case 'petadd':try{const r=await api('/api/pet/enable',{chat:S.cur});Object.assign(S.chats[S.cur],r.chat);closeLayer();renderMain();setTimeout(()=>petSheet(),250)}catch(err){toast(err.message)}break;
     case 'pettab':petSheet(el.dataset.v);break;
-    case 'petset':{if(el.classList.contains('lock')){toast('Откроется на '+el.title.replace(/\D+/g,'')+'-й день серии 🔥');break}const b={chat:S.cur};b[el.dataset.k]=el.dataset.v;try{const r=await api('/api/pet',b);Object.assign(S.chats[S.cur],r.chat);petSheet();refreshPetBtn()}catch(err){toast(err.message)}break}
+    case 'petset':{if(el.classList.contains('prolock')){proSheet('Эта вещь для Серийчика — в Manasenger Pro');break}if(el.classList.contains('lock')){toast('Откроется на '+el.title.replace(/\D+/g,'')+'-й день серии 🔥');break}const b={chat:S.cur};b[el.dataset.k]=el.dataset.v;
+      if(S.p3d&&S.p3d.el.isConnected){S.p3d.set({[el.dataset.k]:el.dataset.v});document.querySelectorAll('.pet-grid .pet-it.on').forEach(x=>x.classList.remove('on'));el.classList.add('on')}try{const r=await api('/api/pet',b);Object.assign(S.chats[S.cur],r.chat);petSheet();refreshPetBtn()}catch(err){toast(err.message)}break}
     case 'petname':try{const r=await api('/api/pet',{chat:S.cur,name:$('#petName').value});Object.assign(S.chats[S.cur],r.chat);toast('Имя сохранено');refreshPetBtn()}catch(err){toast(err.message)}break;
     case 'petpat':petPat(true);wsSend({t:'pat',chat:S.cur});break;
+    case 'looksave':{const c=S.chats[S.cur];if(!c||!c.pet)break;const n=(($('#lookName')||{}).value||'').trim();try{const r=await api('/api/pet/looks',{name:n,look:petLook(c)});S.looks=r.looks;toast('Образ сохранён');petSheet('looks')}catch(err){toast(err.message)}break}
+    case 'lookdel':{try{const r=await api('/api/pet/looks',{del:id});S.looks=r.looks;petSheet('looks')}catch(err){toast(err.message)}break}
+    case 'lookuse':{const L=(S.looks||[]).find(x=>x.id===id);if(!L)break;if(S.p3d)S.p3d.set(L.look);try{const r=await api('/api/pet',Object.assign({chat:S.cur},L.look));Object.assign(S.chats[S.cur],r.chat);petSheet('looks');refreshPetBtn();toast('Надели «'+L.name+'»')}catch(err){toast(err.message);petSheet('looks')}break}
     case 'petfloat':{const on=store.get('petfloat','on')!=='on';store.set('petfloat',on?'on':'off');el.classList.toggle('on',on);el.setAttribute('aria-checked',on);petFloat();break}
     case 'petrand':{const c=S.chats[S.cur];if(!c||!c.pet||!window.PET)break;const best=c.pet.best||0,b={chat:S.cur};
-      [['color',PET.COLORS],['style',PET.STYLES],['hat',PET.HATS],['eyes',PET.EYES],['neck',PET.NECK],['fx',PET.FX]].forEach(([k,T])=>{const ok=Object.keys(T).filter(x=>(T[x].need||0)<=best);b[k]=ok[Math.floor(Math.random()*ok.length)]});
-      try{const r=await api('/api/pet',b);Object.assign(S.chats[S.cur],r.chat);petSheet();refreshPetBtn();const sv=document.querySelector('#petHero svg');if(sv)sv.classList.add('patted')}catch(err){toast(err.message)}break}
+      const R=window.PET3D;[['color',PET.COLORS],['style',PET.STYLES],['hat',PET.HATS],['eyes',PET.EYES],['neck',PET.NECK],['fx',PET.FX]].concat(R?[['hair',R.HAIR],['top',R.TOP],['bottom',R.BOTTOM],['shoes',R.SHOES]]:[]).forEach(([k,T])=>{const ok=Object.keys(T).filter(x=>(T[x].need||0)<=best&&(!T[x].pro||S.me.pro));b[k]=ok[Math.floor(Math.random()*ok.length)]});
+      try{const r=await api('/api/pet',b);Object.assign(S.chats[S.cur],r.chat);petSheet();refreshPetBtn();const sv=document.querySelector('#petHero svg');if(sv)sv.classList.add('patted');if(S.p3d)S.p3d.react('streak')}catch(err){toast(err.message)}break}
     case 'gadd':newChatSheet(true,S.cur);break;
     case 'gmember':memberSheet(S.cur,id);break;
     case 'gtitle':try{const r=await api('/api/chats/title',{chat:S.cur,userId:id,title:$('#mtitle').value});Object.assign(S.chats[S.cur],r.chat);infoSheet();renderMsgs();toast('Подписано')}catch(err){toast(err.message)}break;

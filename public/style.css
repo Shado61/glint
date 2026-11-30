@@ -1322,3 +1322,16 @@ html.kb .todown{bottom:78px}
 .trx{margin:6px 0 2px;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.16);font-size:13.5px;line-height:1.4;white-space:pre-wrap;max-width:320px}
 .trx hr{border:0;border-top:1px solid rgba(255,255,255,.15);margin:6px 0}
 :root.light .trx{background:rgba(20,40,70,.07)}
+/* 3D Серийчик */
+.pet-hero.is3d{width:min(100%,340px);height:280px;margin:-6px auto 0;border-radius:24px;overflow:hidden}
+.pet3d,.pet3d-cv{width:100%;height:100%;display:block}
+.pet-hero.is3d .pet-hearts{z-index:2;pointer-events:none}
+.pet-it3{justify-content:center;min-height:84px}
+.pi3{font-size:30px;line-height:1;height:52px;display:grid;place-items:center}
+.pet-lock.pro{background:linear-gradient(135deg,#7b5cff,#3d8bff);color:#fff}
+.pet-it.prolock{opacity:.8}
+.pet-grid:has(.pet-look-row){display:block}
+.look-save{display:flex;gap:8px;margin-bottom:10px}.look-save .input{flex:1;min-width:0}
+.pet-look-row{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid rgba(255,255,255,.07)}
+.pet-look-row .mid{flex:1;min-width:0}.pet-look-row b{display:block}.pet-look-row small{color:var(--fg2);font-size:12px}
+.pl-svg svg{width:44px;height:44px;display:block}

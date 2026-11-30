@@ -4,7 +4,8 @@
   "description": "Glint — messenger with chats, calls, video calls and screen sharing",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build:pet": "esbuild src/pet3d.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=public/pet3d.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
@@ -15,5 +16,9 @@
   "engines": {
     "node": ">=18"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
 }

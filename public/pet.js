@@ -25,7 +25,11 @@ const COLORS={
   night:{n:'Ночь',body:'#3f4a6b',belly:'#8e9bc0',flame:['#a6f0ff','#5b6bff'],need:14},
   ice:{n:'Лёд',body:'#8fdcff',belly:'#ecfaff',flame:['#ffffff','#38c8ff'],need:14},
   gold:{n:'Золото',body:'#ffc94a',belly:'#fff0c0',flame:['#fffbe0','#ff9a1a'],need:30},
-  galaxy:{n:'Галактика',body:'#3a2b7a',belly:'#9d8cff',flame:['#ff9cf5','#6a5cff'],need:30}
+  galaxy:{n:'Галактика',body:'#3a2b7a',belly:'#9d8cff',flame:['#ff9cf5','#6a5cff'],need:30},
+  /* Manasenger Pro */
+  aurora:{n:'Аврора',body:'#5ee6c8',belly:'#e0fff6',flame:['#d6b8ff','#7b5cff'],pro:1},
+  pearl:{n:'Жемчуг',body:'#f1e6f6',belly:'#ffffff',flame:['#fff0f8','#ff8fd1'],pro:1},
+  obsidian:{n:'Обсидиан',body:'#2a2636',belly:'#5a5370',flame:['#9ff6ff','#ff3df2'],pro:1}
 };
 /* materials — how the pet is lit and what it seems to be made of */
 const STYLES={
@@ -35,7 +39,9 @@ const STYLES={
   glass:{n:'Стекло'},
   toon:{n:'Мульт'},
   neon:{n:'Неон',need:7},
-  metal:{n:'Металл',need:14}
+  metal:{n:'Металл',need:14},
+  holo:{n:'Голограмма',pro:1},
+  velvet:{n:'Бархат',pro:1}
 };
 /* stage by streak days: egg → baby → kid → legend */
 const STAGES=[{from:0,n:'Яйцо'},{from:3,n:'Малыш'},{from:7,n:'Подросток'},{from:30,n:'Легенда'}];
@@ -101,7 +107,7 @@ function material(st,c,id){
   const g=(stops,attrs)=>`<radialGradient id="${id}B" ${attrs||'cx=".34" cy=".26" r=".9" fx=".3" fy=".2"'}>${stops.map(([o,col,a])=>`<stop offset="${o}" stop-color="${col}"${a!=null?` stop-opacity="${a}"`:''}/>`).join('')}</radialGradient>`;
   switch(st){
     case 'clay':return {grad:g([[0,lt(b,.32)],[.5,b],[1,dk(b,.2)]]),spec:.28,dot:0,ao:.25};
-    case 'plush':return {grad:g([[0,lt(b,.25)],[.6,b],[1,dk(b,.16)]]),spec:.18,dot:0,ao:.22,fuzz:1};
+    case 'velvet':case 'plush':return {grad:g([[0,lt(b,.25)],[.6,b],[1,dk(b,.16)]]),spec:.18,dot:0,ao:.22,fuzz:1};
     case 'glass':return {grad:g([[0,lt(b,.7),.55],[.45,b,.5],[.85,dk(b,.1),.75],[1,dk(b,.3),.9]]),spec:.95,dot:1,ao:.12,glass:1};
     case 'toon':return {grad:g([[0,b],[1,b]]),spec:.55,dot:0,ao:0,toon:1};
     case 'neon':return {grad:g([[0,dk(b,.45)],[.7,dk(b,.7)],[1,dk(b,.82)]]),spec:.35,dot:1,ao:0,neon:f[1]};

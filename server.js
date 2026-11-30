@@ -4,7 +4,7 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
 const GZ=new Map();
 /* version of the app files; the browser compares it with its own copy and reloads when they differ */
-const APP_VERSION=(()=>{try{return require('crypto').createHash('sha1').update(['app.js','pet.js','fx.js','fxw.js','style.css','index.html','sw.js'].map(f=>fs.readFileSync(path.join(__dirname,'public',f))).join('')).digest('hex').slice(0,10)}catch(e){return 'dev'}})();
+const APP_VERSION=(()=>{try{return require('crypto').createHash('sha1').update(['app.js','pet.js','pet3d.js','fx.js','fxw.js','style.css','index.html','sw.js'].map(f=>fs.readFileSync(path.join(__dirname,'public',f))).join('')).digest('hex').slice(0,10)}catch(e){return 'dev'}})();
 const {WebSocketServer}=require('ws');
 
 /* ---------- config (.env for local runs, Environment in Render) ---------- */
@@ -851,7 +851,23 @@ const PET_ITEMS={color:{ember:0,rose:0,sky:0,mint:0,grape:0,cherry:0,cloud:0,coc
   hat:{none:0,cap:0,beanie:0,bow:0,flower:0,cat:0,party:0,santa:0,headphones:7,witch:7,halo:7,tophat:14,horns:14,crown:30},
   eyes:{none:0,round:0,nerd:0,sun:0,hearts:0,mask:0,star:7,monocle:14,visor:30},
   neck:{none:0,scarf:0,bowtie:0,tie:0,bell:0,beads:0,locket:0,bandana:7,chain:14,medal:30},
-  fx:{none:0,sparkles:0,hearts:0,bubbles:0,notes:0,snow:7,aura:14,rainbow:30}};
+  fx:{none:0,sparkles:0,hearts:0,bubbles:0,notes:0,snow:7,aura:14,rainbow:30},
+  /* the 3D pet: hair, clothes, shoes, pose, background ('pro' — Manasenger Pro only) */
+  hair:{none:0,tuft:0,curls:0,mohawk:0,pigtails:0,bangs:0,bun:7,afro:14},
+  top:{none:0,tee:0,hoodie:0,sweater:0,jacket:7,vest:0,cape:14,tux:'pro'},
+  bottom:{none:0,shorts:0,skirt:0,jeans:0,tutu:7,kilt:14},
+  shoes:{none:0,sneakers:0,boots:0,slippers:0,rollers:14,gold:'pro'},
+  pose:{idle:0,wave:0,dance:0,jump:0,cool:0,hug:0,sleep:0},
+  bg:{none:0,studio:0,sunset:0,meadow:0,night:0,space:7,party:14,aurora:'pro'}};
+Object.assign(PET_ITEMS.color,{aurora:'pro',pearl:'pro',obsidian:'pro'});Object.assign(PET_ITEMS.style,{holo:'pro',velvet:'pro'});
+/* saved looks («образы»): up to 12 per person, can be put on any of your pets */
+const cleanLook=(b,u,best)=>{const o={};for(const k of Object.keys(PET_ITEMS))if(b&&b[k]!==undefined){const v=String(b[k]),n=PET_ITEMS[k][v];if(n===undefined)continue;if(n==='pro'?!isPro(u):n>best)continue;o[k]=v}return o};
+API['GET /api/pet/looks']=(req,res,b,u)=>{need(u);return {looks:u.looks||[]}};
+API['POST /api/pet/looks']=(req,res,b,u)=>{need(u);if(!limit('looks:'+u.id,40,60e3))throw E(429,'Слишком часто');
+  let l=u.looks||[];if(b.del!=null)l=l.filter(x=>x.id!==String(b.del));
+  else{const look=cleanLook(b.look,u,9999),name=cleanName(b.name).slice(0,24)||'Образ '+(l.length+1);if(!Object.keys(look).length)throw E(400,'Пустой образ');
+    l=[{id:'k'+rid(5),name,look,ts:now()}].concat(l).slice(0,12)}
+  u.looks=l;mark('u:'+u.id);return {looks:l}};
 /* add the pet to a group or a server channel */
 API['POST /api/pet/enable']=(req,res,b,u)=>{
   need(u);const c=DB.chats[String(b.chat||'')];if(!member(c,u.id)||(c.type!=='group'&&c.type!=='channel'))throw E(404,'Чат не найден');
@@ -866,7 +882,7 @@ API['POST /api/pet']=(req,res,b,u)=>{
   const best=c.pet.best||0;
   for(const k of Object.keys(PET_ITEMS))if(b[k]!==undefined){
     const v=String(b[k]),need=PET_ITEMS[k][v];if(need===undefined)throw E(400,'Нет такой вещи');
-    if(need>best)throw E(403,`Откроется на ${need}-й день серии`);c.pet[k]=v;
+    if(need==='pro'){if(!isPro(u))throw E(402,'Это есть в Manasenger Pro')}else if(need>best)throw E(403,`Откроется на ${need}-й день серии`);c.pet[k]=v;
   }
   if(b.name!==undefined){const n=cleanName(b.name).slice(0,20);c.pet.name=n||'Серийчик'}
   mark('c:'+c.id);pushChat(c);return {chat:chatFor(c,u.id)};
