@@ -68,8 +68,8 @@ function geo(k){if(G[k])return G[k];let g;
     case 'arc':g=new T.TorusGeometry(1,.16,12,24,Math.PI);break;
     case 'heart':{const s=new T.Shape();s.moveTo(0,-.6);s.bezierCurveTo(-1.1,.1,-.6,.9,0,.45);s.bezierCurveTo(.6,.9,1.1,.1,0,-.6);g=new T.ExtrudeGeometry(s,{depth:.25,bevelEnabled:true,bevelSize:.08,bevelThickness:.08,bevelSegments:3});g.center();break}
     case 'star':{const s=new T.Shape();for(let i=0;i<10;i++){const a=i/10*Math.PI*2-Math.PI/2,r=i%2?.42:1;i?s.lineTo(Math.cos(a)*r,Math.sin(a)*r):s.moveTo(Math.cos(a)*r,Math.sin(a)*r)}g=new T.ExtrudeGeometry(s,{depth:.25,bevelEnabled:true,bevelSize:.06,bevelThickness:.06,bevelSegments:2});g.center();break}
-    case 'band':g=new T.SphereGeometry(1,64,24,0,Math.PI*2,Math.PI*.4,Math.PI*.27);break; /* the middle of a sphere: a top (ends above the trousers) */
-    case 'low':g=new T.SphereGeometry(1,64,16,0,Math.PI*2,Math.PI*.6,Math.PI*.35);break;  /* the lower part: shorts, under the top */
+    case 'band':g=new T.SphereGeometry(1,64,20,0,Math.PI*2,Math.PI*.565,Math.PI*.165);break; /* a top: from the collar (below the mouth) to the waist */
+    case 'low':g=new T.SphereGeometry(1,64,16,0,Math.PI*2,Math.PI*.69,Math.PI*.29);break;  /* trousers: from just above the waist down, tucked under the top */
     case 'cap':g=new T.SphereGeometry(1,48,16,0,Math.PI*2,0,Math.PI*.5);break;
   }return G[k]=g}
 const mesh=(g,m,p,s,r)=>{const o=new T.Mesh(typeof g==='string'?geo(g):g,m);if(p)o.position.set(...p);if(s!=null)Array.isArray(s)?o.scale.set(...s):o.scale.setScalar(s);if(r)o.rotation.set(...r);o.castShadow=true;return o};
@@ -109,20 +109,27 @@ function glasses(k){
     case 'visor':return grp(mesh(new T.CylinderGeometry(1,1,1,48,1,true,-1.1,2.2),new T.MeshPhysicalMaterial({color:C('#38e1ff'),emissive:C('#16a6c9'),emissiveIntensity:.6,transparent:true,opacity:.8,roughness:.1,side:T.DoubleSide}),[0,.13,0],[1.03,.26,1.03]));
   }return null;
 }
+/* the surface of the body at a height y, scaled by k (1 — the body, 1.06 — over a top): the front z and the side x */
+const zAt=(y,k=1)=>k*.96*Math.sqrt(Math.max(0,1-(y/.94)**2)),xAt=(y,k=1)=>k*Math.sqrt(Math.max(0,1-(y/.94)**2));
+const COLLAR=-.24;
 function neck(k){
-  /* the front of the outer layer (body or top) at a height y, so things are always in front of it */
-  const zf=y=>1.06*Math.sqrt(Math.max(0,1-y*y))+.035;
-  const ring=(m,y=-.3,r=1.03,tube=1)=>mesh(new T.TorusGeometry(r,.07*tube,12,64),m,[0,y,0],[1,1,.98],[Math.PI/2,0,0]);
+  /* necklaces lie on the collar line — below the mouth, above the top — and hang over the clothes */
+  const zf=y=>zAt(y,1.075)+.025;
+  const ring=(m,y=COLLAR,tube=1)=>mesh(new T.TorusGeometry(xAt(y,1.075),.06*tube,12,64),m,[0,y,0],[1,1,zAt(y,1.075)/xAt(y,1.075)],[Math.PI/2,0,0]);
   switch(k){
-    case 'scarf':return grp(ring(std('#e23b55',{roughness:1}),-.3,1.03,1.8),mesh(new T.BoxGeometry(.22,.5,.08),std('#c9213d',{roughness:1}),[.38,-.58,zf(-.58)+.02],1,[.2,0,.15]));
-    case 'bowtie':return grp(mesh('cone',std('#2f3646'),[-.13,-.32,zf(-.32)],[.12,.22,.08],[0,0,-Math.PI/2]),mesh('cone',std('#2f3646'),[.13,-.32,zf(-.32)],[.12,.22,.08],[0,0,Math.PI/2]),mesh('sphL',std('#1d2230'),[0,-.32,zf(-.32)+.02],.06));
-    case 'tie':return grp(mesh(new T.BoxGeometry(.16,.5,.04),glossy('#2f8cff'),[0,-.58,zf(-.58)+.03],1,[-.5,0,0]),mesh('sphL',glossy('#1f6fd8'),[0,-.33,zf(-.33)],[.1,.07,.05]));
-    case 'bell':return grp(ring(std('#e23b55'),-.3,1.03,1.1),mesh('sphL',gold(),[0,-.44,zf(-.44)+.04],.12));
-    case 'beads':{const g=grp(),cs=['#ff5d9e','#ffd04a','#5bd1ff'];for(let i=0;i<16;i++){const a=-Math.PI*.5+i/15*Math.PI;g.add(mesh('sphL',glossy(cs[i%3]),[Math.sin(a)*1.03,-.32-Math.cos(a)*.05,Math.cos(a)*1.03],.065))}return g}
-    case 'locket':return grp(ring(std('#c0c6d4',{metalness:1,roughness:.3}),-.3,1.03,.35),mesh('heart',glossy('#ff3b78'),[0,-.46,zf(-.46)+.03],.11));
-    case 'bandana':return grp(mesh('cone',std('#2f8cff',{roughness:.9}),[0,-.44,zf(-.44)-.03],[.5,.36,.12],[Math.PI,0,0]),ring(std('#2f8cff',{roughness:.9}),-.3,1.03,1));
-    case 'chain':return grp(ring(gold(),-.3,1.04,.75));
-    case 'medal':return grp(ring(std('#2f8cff'),-.3,1.03,.8),mesh('cyl',gold(),[0,-.56,zf(-.56)+.02],[.14,.04,.14],[Math.PI/2,0,0]));
+    case 'scarf':return grp(ring(std('#e23b55',{roughness:1}),COLLAR-.02,1.5),mesh(new T.BoxGeometry(.2,.42,.07),std('#c9213d',{roughness:1}),[.34,-.47,zf(-.47)+.04],1,[-.25,0,.18]),
+      mesh(new T.BoxGeometry(.21,.05,.075),std('#ffffff',{roughness:1}),[.38,-.66,zf(-.66)+.08],1,[-.25,0,.18]));
+    case 'bowtie':return grp(mesh('cone',std('#2f3646'),[-.12,-.3,zf(-.3)],[.11,.2,.07],[0,0,-Math.PI/2]),mesh('cone',std('#2f3646'),[.12,-.3,zf(-.3)],[.11,.2,.07],[0,0,Math.PI/2]),mesh('sphL',std('#1d2230'),[0,-.3,zf(-.3)+.02],.055));
+    case 'tie':return grp(mesh('sphL',glossy('#1f6fd8'),[0,-.3,zf(-.3)],[.09,.065,.05]),mesh(new T.BoxGeometry(.14,.36,.035),glossy('#2f8cff'),[0,-.5,zf(-.5)+.02],1,[-.45,0,0]),
+      mesh('cone',glossy('#2f8cff'),[0,-.7,zf(-.7)+.1],[.07,.08,.018],[Math.PI-.45,0,0]));
+    case 'bell':return grp(ring(std('#e23b55'),COLLAR,1.1),mesh('sphL',gold(),[0,-.36,zf(-.36)+.05],.11),mesh('sphL',std('#1d2230'),[0,-.42,zf(-.42)+.12],.03));
+    case 'beads':{const g=grp(),cs=['#ff5d9e','#ffd04a','#5bd1ff'],r=xAt(COLLAR,1.075)+.02,rz=zAt(COLLAR,1.075)+.02;
+      for(let i=0;i<17;i++){const a=-Math.PI*.55+i/16*Math.PI*1.1;g.add(mesh('sphL',glossy(cs[i%3]),[Math.sin(a)*r,COLLAR-.04-Math.cos(a)*.08,Math.cos(a)*rz],.06))}return g}
+    case 'locket':return grp(ring(std('#c0c6d4',{metalness:1,roughness:.3}),COLLAR,.35),mesh('cyl',std('#c0c6d4',{metalness:1,roughness:.3}),[0,-.33,zf(-.33)+.02],[.012,.12,.012]),mesh('heart',glossy('#ff3b78'),[0,-.42,zf(-.42)+.05],.1));
+    case 'bandana':return grp(mesh('cone',std('#2f8cff',{roughness:.9}),[0,-.37,zf(-.37)],[.42,.28,.08],[Math.PI-.3,0,0]),ring(std('#2f8cff',{roughness:.9}),COLLAR,1.2));
+    case 'chain':return grp(ring(gold(),COLLAR,.7),mesh('sphL',gold(),[0,-.32,zf(-.32)+.03],.05));
+    case 'medal':return grp(mesh('cone',std('#2f8cff'),[-.07,-.33,zf(-.33)],[.07,.18,.02],[Math.PI,0,.35]),mesh('cone',std('#e23b55'),[.07,-.33,zf(-.33)],[.07,.18,.02],[Math.PI,0,-.35]),
+      ring(std('#2f8cff'),COLLAR,.6),mesh('cyl',gold(),[0,-.47,zf(-.47)+.03],[.12,.035,.12],[Math.PI/2-.35,0,0]));
   }return null;
 }
 function hair(k,col){
@@ -137,18 +144,38 @@ function hair(k,col){
     case 'afro':return grp(mesh('sphL',std(dk(col.body,.55).getStyle(),{roughness:1,bumpMap:noiseTex(),bumpScale:1.5}),[0,.62,-.08],[1.15,.85,1.1]));
   }return null;
 }
-function top(k){if(!CLOTH[k])return null;const m=std(CLOTH[k],{roughness:k==='jacket'||k==='tux'?.4:.95,sheen:0});
-  const g=grp(mesh('band',m,[0,0,0],[1.07,1.0,1.06]));
-  if(k==='hoodie')g.add(mesh('tor',m,[0,.38,-.55],[.55,.4,.6],[1.1,0,0]),mesh('cyl',std('#e9eef7'),[-.12,-.2,.98],[.02,.4,.02]),mesh('cyl',std('#e9eef7'),[.12,-.2,.98],[.02,.4,.02]));
-  if(k==='jacket')g.add(mesh('cyl',gold(),[0,-.1,1.07],[.015,.75,.015]));
-  if(k==='sweater')for(let i=0;i<2;i++)g.add(mesh(new T.TorusGeometry(1,.035,8,64),std('#ffffff',{roughness:1}),[0,.12-i*.3,0],[1.05-i*.04,1.05-i*.04,1],[Math.PI/2,0,0]));
-  if(k==='vest')g.children[0].material=std(CLOTH.vest,{roughness:.9,side:T.DoubleSide}),g.add(mesh('sphL',std('#2f3646'),[0,.0,1.07],.04),mesh('sphL',std('#2f3646'),[0,-.28,1.03],.04));
-  if(k==='cape'){g.remove(g.children[0]);const cp=mesh(new T.CylinderGeometry(.85,1.25,1.5,40,1,true,Math.PI*.6,Math.PI*.8),std(CLOTH.cape,{side:T.DoubleSide,roughness:.8}),[0,-.25,-.05]);cp.userData.cape=1;g.add(cp,mesh('tor',gold(),[0,.38,0],[.82,.82,.5],[Math.PI/2,0,0]))}
-  if(k==='tux')g.add(mesh('cone',std('#ffffff'),[0,-.05,1.04],[.18,.6,.05],[Math.PI,0,0]),mesh('cone',std('#e23b55'),[-.1,.22,1.03],[.06,.1,.03],[0,0,-Math.PI/2]),mesh('cone',std('#e23b55'),[.1,.22,1.03],[.06,.1,.03],[0,0,Math.PI/2]));
+/* clothes keep the shape of the body (the same ×.94 height), a little bigger: the top over the trousers */
+const TOP_S=[1.065,.94*1.065,.96*1.065],LOW_S=[1.045,.94*1.045,.96*1.045];
+function top(k){if(!CLOTH[k])return null;const shiny=k==='jacket'||k==='tux',m=std(CLOTH[k],{roughness:shiny?.4:.95,sheen:0});
+  const g=grp(mesh('band',m,[0,0,0],TOP_S));
+  const zt=y=>zAt(y,1.065)+.012;
+  /* a soft rim at the collar and at the waist */
+  const rim=(y,mat,tube=.035)=>mesh(new T.TorusGeometry(xAt(y,1.065),tube,10,64),mat||m,[0,y,0],[1,1,zAt(y,1.065)/xAt(y,1.065)],[Math.PI/2,0,0]);
+  if(k!=='cape'&&k!=='vest')g.add(rim(-.2,null,.04),rim(-.645,null,.03));
+  if(k==='tee')g.add(mesh(new T.CircleGeometry(.09,24),std('#ffffff',{roughness:1}),[.32,-.42,zt(-.42)],1,[-.42,.32,0]));
+  if(k==='hoodie')g.add(mesh('tor',m,[0,-.12,-.62],[.62,.42,.55],[1.25,0,0]),
+    mesh('cyl',std('#e9eef7'),[-.11,-.34,zt(-.34)+.01],[.016,.22,.016]),mesh('cyl',std('#e9eef7'),[.11,-.34,zt(-.34)+.01],[.016,.22,.016]),
+    mesh(new T.BoxGeometry(.6,.2,.04),std(CLOTH.hoodie,{roughness:1}),[0,-.55,zt(-.55)],1,[-.62,0,0]));
+  if(k==='sweater')for(const y of [-.36,-.5])g.add(rim(y,std('#ffffff',{roughness:1}),.028));
+  if(k==='jacket'){const lap=std(dk(CLOTH.jacket,.25).getStyle(),{roughness:.4});
+    g.add(mesh(new T.BoxGeometry(.1,.3,.02),lap,[-.13,-.33,zt(-.33)+.01],1,[-.35,0,-.35]),mesh(new T.BoxGeometry(.1,.3,.02),lap,[.13,-.33,zt(-.33)+.01],1,[-.35,0,.35]),
+      mesh('sphL',gold(),[0,-.47,zt(-.47)+.01],.035),mesh('sphL',gold(),[0,-.58,zt(-.58)+.01],.035),
+      mesh(new T.BoxGeometry(.2,.03,.02),lap,[-.4,-.55,zt(-.55)-.03],1,[-.6,-.4,0]),mesh(new T.BoxGeometry(.2,.03,.02),lap,[.4,-.55,zt(-.55)-.03],1,[-.6,.4,0]))}
+  if(k==='vest'){g.children[0].material=std(CLOTH.vest,{roughness:.9,side:T.DoubleSide});g.add(rim(-.2,std('#2f3646'),.03),mesh('sphL',std('#2f3646'),[0,-.4,zt(-.4)],.035),mesh('sphL',std('#2f3646'),[0,-.55,zt(-.55)],.035))}
+  if(k==='cape'){g.remove(g.children[0]);const cp=mesh(new T.CylinderGeometry(.92,1.3,1.25,40,1,true,Math.PI*.6,Math.PI*.8),std(CLOTH.cape,{side:T.DoubleSide,roughness:.8}),[0,-.48,-.06]);cp.userData.cape=1;
+    g.add(cp,mesh(new T.TorusGeometry(xAt(-.2,1.04),.04,10,64),gold(),[0,-.2,0],[1,1,.95],[Math.PI/2,0,0]),mesh('sphL',gold(),[-.42,-.24,zAt(-.24,1.04)],.06),mesh('sphL',gold(),[.42,-.24,zAt(-.24,1.04)],.06))}
+  if(k==='tux'){const w=std('#ffffff',{roughness:.6});g.add(mesh('cone',w,[0,-.4,zt(-.4)-.005],[.2,.4,.03],[Math.PI-.38,0,0]),
+      mesh(new T.BoxGeometry(.09,.3,.02),std('#11131a',{roughness:.3}),[-.15,-.36,zt(-.36)+.012],1,[-.38,0,-.38]),mesh(new T.BoxGeometry(.09,.3,.02),std('#11131a',{roughness:.3}),[.15,-.36,zt(-.36)+.012],1,[-.38,0,.38]),
+      mesh('sphL',std('#11131a'),[0,-.45,zt(-.45)+.02],.025),mesh('sphL',std('#11131a'),[0,-.53,zt(-.53)+.02],.025))}
   return g}
 function bottom(k){if(!CLOTH[k])return null;const m=std(CLOTH[k],{roughness:.9});
-  if(k==='skirt'||k==='tutu'||k==='kilt'){const s=mesh(new T.CylinderGeometry(.97,k==='tutu'?1.38:1.18,.42,48,1,true),k==='tutu'?new T.MeshStandardMaterial({color:C(CLOTH.tutu),roughness:1,transparent:true,opacity:.85,side:T.DoubleSide}):std(CLOTH[k],{roughness:.9,side:T.DoubleSide}),[0,-.55,0]);s.userData.skirt=1;return grp(s)}
-  return grp(mesh('low',m,[0,0,0],[1.045,1.02,1.035]))}
+  if(k==='skirt'||k==='tutu'||k==='kilt'){const y0=-.6,top=xAt(y0,1.03),s=mesh(new T.CylinderGeometry(top,k==='tutu'?1.3:1.06,.26,48,1,true),k==='tutu'?new T.MeshStandardMaterial({color:C(CLOTH.tutu),roughness:1,transparent:true,opacity:.88,side:T.DoubleSide}):std(CLOTH[k],{roughness:.9,side:T.DoubleSide}),[0,y0-.13,0]);
+    s.userData.skirt=1;const g=grp(s,mesh(new T.TorusGeometry(top,.035,10,64),std(dk(CLOTH[k],.2).getStyle()),[0,y0,0],[1,1,.96],[Math.PI/2,0,0]));
+    if(k==='kilt')for(let i=0;i<10;i++){const a=i/10*Math.PI*2;g.add(mesh('cyl',std('#1d4d31'),[Math.sin(a)*.99,y0-.13,Math.cos(a)*.96],[.012,.26,.012]))}return g}
+  const g=grp(mesh('low',m,[0,0,0],LOW_S));
+  if(k==='jeans'||k==='shorts'){const y=-.6,belt=mesh(new T.TorusGeometry(xAt(y,1.05),.03,10,64),std(k==='jeans'?'#4a2f1c':'#2f3646',{roughness:.5}),[0,y,0],[1,1,zAt(y,1.05)/xAt(y,1.05)],[Math.PI/2,0,0]);
+    g.add(belt);if(k==='jeans')g.add(mesh(new T.BoxGeometry(.1,.07,.03),gold(),[0,y,zAt(y,1.05)+.02]),mesh('cyl',std('#c9a25a'),[0,-.75,zAt(-.75,1.05)+.005],[.008,.2,.008],[-.6,0,0]))}
+  return g}
 
 /* ---------- backgrounds ---------- */
 function background(k,scene){
@@ -232,7 +259,7 @@ function build(look){
     for(let i=1;i<=9;i++){const m=new T.MeshStandardMaterial({color:lt(col.body,i*.025),roughness:1,alphaMap:noiseTex(),alphaTest:.12+i*.085,transparent:false});
       const sh=mesh('sph',m,[0,0,0],[1+i*.011,.94+i*.011,.96+i*.011]);sh.castShadow=false;body.add(sh)}}
   if(style==='toon'||style==='neon'){const o=mesh('sph',new T.MeshBasicMaterial({color:style==='neon'?C(col.flame[1]):C('#2a2230'),side:T.BackSide,toneMapped:false}),[0,0,0],[1.04,.98,1]);o.castShadow=false;body.add(o)}
-  if(!look.top||look.top==='none')body.add(mesh('sph',new T.MeshPhysicalMaterial({color:C(col.belly),roughness:style==='clay'?.9:.4,sheen:.5,sheenColor:C('#ffffff')}),[0,-.3,.58],[.62,.52,.42]));
+  if(!look.top||look.top==='none')body.add(mesh('sph',new T.MeshPhysicalMaterial({color:C(col.belly),roughness:style==='clay'?.9:.4,sheen:.5,sheenColor:C('#ffffff')}),[0,-.44,.56],[.6,.42,.42]));
   body.add(head); /* everything on the face turns a little to look at you */
   const eyeM=new T.MeshPhysicalMaterial({color:C(style==='neon'?col.flame[1]:'#241a2c'),roughness:.08,clearcoat:1,emissive:style==='neon'?C(col.flame[1]):C('#000000'),emissiveIntensity:style==='neon'?.8:0});
   const wM=glow('#ffffff');
@@ -247,10 +274,10 @@ function build(look){
   Object.values(parts.mouth).forEach(m=>head.add(m));
   /* arms and feet (shoes change the feet) */
   const sleeve=CLOTH[look.top]&&!/^(vest|cape)$/.test(look.top)?std(CLOTH[look.top],{roughness:look.top==='jacket'||look.top==='tux'?.4:.95}):bm;
-  for(const s of [-1,1]){const a=new T.Group();a.position.set(s*.97,-.1,.12);a.add(mesh('sph',sleeve,[s*.04,-.12,0],[.16,.26,.16]));a.userData.s=s;body.add(a);parts.arms.push(a)}
+  for(const s of [-1,1]){const a=new T.Group();a.position.set(s*.96,-.3,.1);a.add(mesh('sph',sleeve,[s*.04,-.12,0],[.16,.26,.16]));a.userData.s=s;body.add(a);parts.arms.push(a)}
   const shoe=look.shoes&&look.shoes!=='none'?look.shoes:null;
   const shoeM={sneakers:std('#f5f7fb',{roughness:.6}),boots:std('#7a4a2a',{roughness:.5}),slippers:std('#ffb6d9',{roughness:1,sheen:1}),rollers:std('#2f8cff',{roughness:.4}),gold:gold()}[shoe]||bm;
-  for(const s of [-1,1]){const f=new T.Group();f.position.set(s*.38,-.9,.18);
+  for(const s of [-1,1]){const f=new T.Group();f.position.set(s*.38,-.9,.26);
     f.add(mesh('sph',shoeM,[0,0,.05],shoe==='boots'?[.22,.22,.28]:[.21,.13,.28]));
     if(shoe==='sneakers')f.add(mesh('sph',std('#ff4f6b'),[0,.02,.07],[.215,.06,.285]));
     if(shoe==='rollers')for(const z of [-.12,.18])f.add(mesh('cyl',std('#1d2230'),[0,-.14,z],[.06,.18,.06],[0,0,Math.PI/2]));
