@@ -1304,3 +1304,6 @@ button,a,[data-act],.row,.gbtn,.cbtn{touch-action:manipulation;-webkit-tap-highl
 @media (max-width:760px){.todown{right:10px;bottom:calc(78px + var(--cb))}}
 html.kb .todown{bottom:78px}
 @keyframes tdIn{from{opacity:0;transform:translateY(8px) scale(.9)}to{opacity:1;transform:none}}
+.ai-md{display:block}.ai-md .katex-display{margin:.4em 0;overflow-x:auto;overflow-y:hidden}
+.ai-m .katex-display{margin:.5em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+.ai-tex{font-family:ui-monospace,monospace;font-size:.92em;opacity:.85}.ai-tex.b{display:block;margin:.4em 0;white-space:pre-wrap}

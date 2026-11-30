@@ -617,7 +617,7 @@ function msgHTML(c,m,prev,next){
       (m.media&&m.media.k==='voice'?voiceHTML(m):'')+
       (m.media&&m.media.k==='video'?`<button class="vidm ${m.pending?'up':''}" data-act="playvid" data-id="${m.id}" style="${m.media.w&&m.media.h?`aspect-ratio:${m.media.w}/${m.media.h}`:''}">${m.media.poster||m.media.posterLocal?`<img decoding="async" src="${esc(m.media.posterLocal||m.media.poster)}" alt="" loading="lazy" decoding="async">`:'<video src="'+esc(m.media.local||m.media.url)+'#t=0.5" preload="metadata" muted playsinline></video>'}
         <span class="vid-play">${m.pending?`<i class="spin"></i>`:'▶'}</span><span class="vid-t">${m.pending?(m.media.progress||0)+'%':clock(m.media.dur)}</span></button>`:'')+
-      (m.text?`<span class="tx">${linkify(m.text)}</span>`:'')+meta;
+      (m.text?`<span class="tx${m.from==='uai'?' ai-md':''}">${m.from==='uai'?aiMd(m.text):linkify(m.text)}</span>`:'')+meta;
   }
   const re=m.react&&Object.keys(m.react).length?`<div class="reacts">${Object.entries(m.react).map(([e,l])=>`<button class="${l.includes(S.me.id)?'mine':''}" data-act="react" data-id="${m.id}" data-e="${esc(e)}">${reKey(e)}${l.length>1?' '+l.length:''}</button>`).join('')}</div>`:'';
   const bb=bubbleOf(m.from);
@@ -858,7 +858,22 @@ document.addEventListener('visibilitychange',()=>{const L=liveNow();if(!L)return
 let AI=null,AIbusy=false,AIimg=null,AIctl=null;
 function aiList(){if(!AI){AI=store.get('ai',[]);if(!Array.isArray(AI))AI=[]}return AI}
 /* the answer is written in Markdown: bold, lists, headings, code — shown nicely (everything is escaped first) */
+/* formulas ($…$, $$…$$, \(…\), \[…\]) are drawn with KaTeX; it is downloaded only when an answer has a formula */
+let KX=null;
+function kxLoad(){if(window.katex||KX)return;KX=1;
+  const l=document.createElement('link');l.rel='stylesheet';l.href='/vendor/katex/katex.min.css?v=16';document.head.appendChild(l);
+  loadScript('/vendor/katex/katex.min.js?v=16').then(()=>{aiDraw();if(S.cur)frameMsgs()}).catch(()=>{KX=null})}
+const MATH_RE=/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)([^$\n]{1,300}?[^\s$\\])\$(?!\d)/g;
+function mathOut(src,block){
+  if(window.katex){try{return katex.renderToString(src,{displayMode:block,throwOnError:false,strict:'ignore',output:'html'})}catch(e){}}
+  else kxLoad();
+  return block?`<code class="ai-tex b">${esc(src)}</code>`:`<code class="ai-tex">${esc(src)}</code>`}
 function aiMd(t){
+  const MX=[];
+  t=String(t||'').split(/```/).map((p,i)=>i%2?p:p.replace(MATH_RE,(all,a,b,c,d)=>{const block=a!=null||b!=null;MX.push(mathOut((a||b||c||d).trim(),block));return '\u0001'+(MX.length-1)+'\u0001'})).join('```');
+  return aiMd0(t).replace(/\u0001(\d+)\u0001/g,(x,n)=>MX[+n]||'');
+}
+function aiMd0(t){
   const parts=String(t||'').replace(/<think>[\s\S]*?(<\/think>|$)/g,'').replace(/^\s+/,'').split(/```/);
   return parts.map((p,i)=>{
     if(i%2){const nl=p.indexOf('\n'),lang=nl>=0?p.slice(0,nl).trim():'',code=nl>=0?p.slice(nl+1):p;
@@ -876,7 +891,7 @@ function aiMd(t){
 function aiMsgs(){const l=aiList();
   return l.length?l.map((m,i)=>`<div class="ai-m ${m.r==='a'?'a':'u'}"${m.live?' id="ailive"':''}>${m.img||m.th?`<img decoding="async" class="ai-pic" src="${m.img||m.th}" alt="">`:''}${m.r==='a'?aiMd(m.t)+(m.live?'<i class="ai-cur"></i>':''):esc(m.t)}</div>${m.r==='a'&&!m.live&&m.t?`<div class="ai-tools"><button data-act="aicopy" data-i="${i}">Копировать</button>${i===l.length-1&&!AIbusy?`<button data-act="airegen">Ответить заново</button>`:''}</div>`:''}`).join('')+(AIbusy&&!(l[l.length-1]||{}).live?'<div class="ai-m a dots"><i></i><i></i><i></i></div>':'')
     :`<div class="ai-empty"><span class="tt-logo big">✦</span><b>Спросите что угодно</b><small>Помощь с учёбой, текстами, переводом, кодом, идеями, свежими новостями — бесплатно, прямо в Manasenger. Можно прикрепить фото.</small>
-      <div class="ai-sug">${['Объясни тему по физике простыми словами','Придумай подпись к фото','Переведи текст на английский','Составь план на неделю'].map(x=>`<button class="gbtn" data-act="aisug">${x}</button>`).join('')}</div></div>`}
+      <div class="ai-sug">${['📷 Реши задачу по фото пошагово','Объясни тему по физике простыми словами','Переведи текст с фото на английский','В любом чате напиши @ии — и я отвечу там'].map(x=>`<button class="gbtn" data-act="aisug">${x}</button>`).join('')}</div></div>`}
 function aiHTML(){return `<div class="ai-box"><div class="ai-msgs" id="aimsgs">${aiMsgs()}</div>
   ${AIimg?`<div class="ai-att"><img decoding="async" src="${AIimg}" alt=""><button class="x" data-act="aiunpic" aria-label="Убрать фото">${ic('x')}</button></div>`:''}<div class="ai-in glass"><button class="x" data-act="aipic" title="Фото" aria-label="Прикрепить фото">${ic('image')}</button><input type="file" id="aifile" accept="image/*" hidden><textarea id="aiq" rows="1" placeholder="Сообщение для ИИ" maxlength="4000"></textarea><button class="sendb" data-act="aisend" aria-label="${AIbusy?'Остановить':'Отправить'}">${AIbusy?'<i class="ai-stop"></i>':ic('send')}</button>${aiList().length?`<button class="x" data-act="aiclear" title="Новый разговор" aria-label="Новый разговор">${ic('x')}</button>`:''}</div></div>`}
 /* shrinks a picture so it is quick to send (and small to keep on the phone) */

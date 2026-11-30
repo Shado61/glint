@@ -288,6 +288,11 @@ function cleanMedia(v,u){
 /* ---------- blocking people, and the admin ---------- */
 const ADMINS=(process.env.ADMIN_USERS||'m1lix').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
 const isAdmin=u=>!!u&&ADMINS.includes(u.username);
+/* Manasenger Pro: an active subscription (admins always have it) */
+const isPro=u=>!!u&&(isAdmin(u)||!!(u.pro&&u.pro.until>Date.now()));
+/* the assistant as a member-less "user": it writes in chats when someone calls @ии */
+const AI_ID='uai';
+function aiBot(){let b=DB.users[AI_ID];if(!b){b=DB.users[AI_ID]={id:AI_ID,username:'ai',name:'ИИ ✦',color:'#7b5cff',bot:true,created:Date.now(),lastSeen:Date.now()};mark('u:'+AI_ID)}return b}
 /* in a private chat: nobody writes or calls when either of the two has blocked the other */
 function dmBlocked(c,uid){
   if(!c||c.type!=='dm')return false;const o=c.members.find(x=>x!==uid),me=DB.users[uid],other=DB.users[o];
@@ -318,7 +323,7 @@ API['POST /api/login']=(req,res,b)=>{
   const username=String(b.username||'').toLowerCase().trim();
   if(!limit('login:'+ip(req),10,600e3)||!limit('login:'+username,10,600e3))throw E(429,'Слишком много попыток. Подожди 10 минут.');
   const u=Object.values(DB.users).find(x=>x.username===username);
-  if(!u||!checkPass(String(b.password||''),u.pass))throw E(401,'Неверный логин или пароль');
+  if(!u||u.bot||!u.pass||!checkPass(String(b.password||''),u.pass))throw E(401,'Неверный логин или пароль');
   if(u.banned)throw E(403,'Этот аккаунт заблокирован администратором');
   const token=newSession(res,u.id);return {me:pubUser(u),token};
 };
@@ -438,7 +443,7 @@ API['GET /api/me']=(req,res,b,u)=>{
   const ids=new Set();chats.forEach(c=>c.members.forEach(m=>ids.add(m)));
   const servers=Object.values(DB.servers).filter(g=>g.members.includes(u.id));
   servers.forEach(g=>g.members.forEach(m=>ids.add(m)));
-  Object.keys(u.contacts||{}).forEach(i=>ids.add(i));
+  Object.keys(u.contacts||{}).forEach(i=>ids.add(i));ids.add(AI_ID);
   return {me:Object.assign(pubUser(u),{admin:isAdmin(u)||undefined,blocked:u.blocked||[]}),chats,servers:servers.map(g=>serverOut(g,u.id)),packs:userPacks(u),contacts:u.contacts||{},stars:u.stars||[],tz:TZ,ann:OPT().ann||null,
     users:[...ids].map(i=>pubUser(DB.users[i])).filter(Boolean)};
 };
@@ -1004,7 +1009,7 @@ function groomJoin(ws,u,c,kind,m){
 /* "Проверить" in settings: a test notification to every device of this account, with the answer of each push service */
 /* «ИИ» tab: free assistant. With GEMINI_API_KEY (free key from aistudio.google.com) it asks Google Gemini
    (with Google Search for fresh facts), otherwise a free public model. Answers come word by word (streaming). */
-function aiSys(u,tz){
+function aiSys(u,tz,extra){
   let d;try{d=new Date().toLocaleString('ru-RU',{timeZone:/^[\w/+-]{1,40}$/.test(tz||'')?tz:'Asia/Almaty',dateStyle:'full',timeStyle:'short'})}catch(e){d=new Date().toISOString()}
   return `Ты — умный и дружелюбный ИИ-помощник внутри мессенджера Manasenger. Сейчас ${d}. Собеседника зовут ${(u&&u.name)||'пользователь'}.
 Правила:
@@ -1012,8 +1017,12 @@ function aiSys(u,tz){
 - Используй Markdown: **жирный** для главного, списки, заголовки ###, блоки кода \`\`\` для кода. Без таблиц на всю ширину — экран телефона узкий.
 - Если не уверен в факте — так и скажи, не выдумывай. Для свежих новостей, цен, погоды, расписаний опирайся на поиск, если он есть.
 - Помогай с учёбой (объясняй решение, а не только ответ), текстами, переводом, кодом, идеями, советами.
-- Ты помнишь весь этот разговор и можешь продолжать мысль.`}
+- Ты помнишь весь этот разговор и можешь продолжать мысль.
+- Задача на фото (математика, физика, химия, код, текст): сначала коротко перепиши условие, затем реши пошагово, каждый шаг — с пояснением «почему», в конце **Ответ:** отдельной строкой. Проверь вычисления. Если что-то на фото не разобрать — скажи, что именно.
+- Формулы пиши в LaTeX: внутри строки $...$, отдельной строкой $$...$$. Единицы измерения — в формулах тоже.
+- Текст на фото на другом языке — переведи; код с фото — перепиши в блок кода и объясни ошибки.${extra?'\n'+extra:''}`}
 function aiMsgsOf(b){
+  if(b&&b.built)return b.built;
   const all=Array.isArray(b.msgs)?b.msgs:[],last=all[all.length-1]||{};
   const pic=typeof last.img==='string'&&last.img.length<1.9e6&&/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(last.img);
   const msgs=all.slice(-24).map(m=>({r:m.r==='a'?'a':'u',t:String(m.t||'').slice(0,6000)})).filter((m,i,a)=>m.t||(pic&&i===a.length-1));
@@ -1035,6 +1044,22 @@ const aiResting=k=>(AI_REST.get(k)||0)>Date.now();
 const aiRest=(k,ms)=>AI_REST.set(k,Date.now()+ms);
 /* fresh facts need Google Search; ordinary questions go without it (much faster) */
 const AI_FRESH=/сегодня|сейчас|вчера|завтра|новост|курс|погод|цен[аыу]|стоит|сколько стоит|расписан|счёт матча|счет матча|кто выиграл|последн|актуальн|202[4-9]|news|today|weather|price|latest|current/i;
+const AI_HARD=/реши|решени|задач|уравнен|интеграл|производн|докаж|вычисл|найди\s|физик|химия|формул|\bcode\b|код|ошибк|solve|prove|equation/i;
+/* Anthropic Messages API, streamed */
+async function aiClaude(msgs,pic,sys,emit,signal,hard){
+  const ctl=new AbortController(),stop=()=>ctl.abort();if(signal)signal.addEventListener('abort',stop);
+  let first=setTimeout(stop,20000),got=false;const all=setTimeout(stop,120000);
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-api-key':process.env.ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01'},
+      body:JSON.stringify({model:process.env.ANTHROPIC_MODEL||'claude-sonnet-5-5',max_tokens:hard?8000:3000,stream:true,system:sys,
+        messages:msgs.map((m,i)=>({role:m.r==='a'?'assistant':'user',content:pic&&i===msgs.length-1?[{type:'image',source:{type:'base64',media_type:pic[1],data:pic[2]}},{type:'text',text:m.t}]:m.t}))})});
+    if(!r.ok){if(r.status===429||r.status===529)aiRest('claude',30000);else if(r.status>=500)aiRest('claude',10000);else if(r.status===401||r.status===403)aiRest('claude',36e5);console.log('Claude',r.status);return false}
+    for await(const d of sseLines(r.body)){let j;try{j=JSON.parse(d)}catch(e){continue}
+      if(j.type==='content_block_delta'&&j.delta&&j.delta.type==='text_delta'&&j.delta.text){if(!got){got=true;clearTimeout(first)}emit(j.delta.text)}}
+    return got;
+  }catch(e){if(!got&&!(signal&&signal.aborted))aiRest('claude',5000);return got}
+  finally{clearTimeout(first);clearTimeout(all);if(signal)signal.removeEventListener('abort',stop)}
+}
 /* one streamed answer from any OpenAI-style service. Gives up quickly if the first words don't come */
 async function aiOpenAI(name,url,key,model,msgs,pic,sys,emit,signal){
   if(aiResting(name))return false;
@@ -1057,7 +1082,7 @@ async function aiOpenAI(name,url,key,model,msgs,pic,sys,emit,signal){
 /* asks the services one after another until one answers; onText gets every new piece of the answer.
    Order: Gemini (GEMINI_API_KEY) → Groq (GROQ_API_KEY, very fast) → LLM7 (free, no key) → Pollinations (free) */
 async function aiAsk(u,b,onText,signal){
-  const {msgs,pic}=aiMsgsOf(b),sys=aiSys(u,b.tz);let got=false;
+  const {msgs,pic}=aiMsgsOf(b),sys=aiSys(u,b.tz,b.extra);let got=false;
   /* some free models think out loud in <think>…</think>: that part is not shown */
   let think=false,buf='';
   const emit=t=>{if(!t)return;buf+=t;let out='';
@@ -1069,6 +1094,10 @@ async function aiAsk(u,b,onText,signal){
   const done=by=>{flush();return by};
   const stopped=()=>signal&&signal.aborted;
   const q=msgs[msgs.length-1].t;
+  const hard=!!pic||AI_HARD.test(q);
+  /* Claude (ANTHROPIC_API_KEY): the strongest at photos and step-by-step solutions — for Pro, or for everyone with AI_CLAUDE_ALL=1 */
+  if(process.env.ANTHROPIC_API_KEY&&(isPro(u)||process.env.AI_CLAUDE_ALL==='1')&&!aiResting('claude')){
+    await aiClaude(msgs,pic,sys,emit,signal,hard);if(got)return done('Claude');if(stopped())return 'stop'}
   const key=process.env.GEMINI_API_KEY;
   if(key){
     const search=AI_FRESH.test(q);
@@ -1077,9 +1106,10 @@ async function aiAsk(u,b,onText,signal){
       const body={systemInstruction:{parts:[{text:sys}]},contents:msgs.map((m,i)=>({role:m.r==='a'?'model':'user',parts:(pic&&i===msgs.length-1?[{inlineData:{mimeType:pic[1],data:pic[2]}}]:[]).concat([{text:m.t}])})),
         generationConfig:{temperature:.7,maxOutputTokens:4096}};
       if(search)body.tools=[{google_search:{}}];
-      if(/2\.5/.test(model))body.generationConfig.thinkingConfig={thinkingBudget:0}; /* no long "thinking": the answer starts right away */
+      /* ordinary chat: no long "thinking", the answer starts right away; a task (photo, maths) gets time to think — fewer mistakes */
+      if(/2\.5/.test(model))body.generationConfig.thinkingConfig={thinkingBudget:hard?(/lite/.test(model)?1024:4096):0};
       const ctl=new AbortController(),stop=()=>ctl.abort();if(signal)signal.addEventListener('abort',stop);
-      const first=setTimeout(stop,12000);let any=false;
+      const first=setTimeout(stop,hard?45000:12000);let any=false;
       try{
         let r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':streamGenerateContent?alt=sse',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:ctl.signal,body:JSON.stringify(body)});
         if(!r.ok&&search&&r.status===400){delete body.tools;r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':streamGenerateContent?alt=sse',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:ctl.signal,body:JSON.stringify(body)})}
@@ -1122,6 +1152,30 @@ async function aiStream(req,res,u){
   try{const by=await aiAsk(u,b,t=>line({d:t}),ctl.signal);line({end:1,by})}
   catch(e){line({error:e.code?e.message:'ИИ не ответил'});if(!e.code)console.error(e)}
   res.end();
+}
+/* ---------- @ии in any chat: the assistant reads the last messages and answers in the chat itself ---------- */
+const AI_CALL=/(^|[\s,.!?(])@(ии|ai|ИИ|Ии)(?=$|[\s,.!?:;)])/;
+const AI_BUSY=new Set();
+function aiWanted(c,msg){if(!msg.text||c.type==='channel'||c.type==='self')return false;if(AI_CALL.test(msg.text))return true;
+  if(msg.reply){const r=(DB.msgs[c.id]||[]).find(x=>x.id===msg.reply.id);return !!(r&&r.from===AI_ID)}return false}
+async function aiInChat(c,u,msg){
+  if(AI_BUSY.has(c.id))return;if(!limit('aichat:'+c.id,12,60e3)||!limit('ai:'+u.id,30,60e3))return;
+  AI_BUSY.add(c.id);const typ=()=>toChat(c,{t:'typing',chat:c.id,user:AI_ID});typ();const ti=setInterval(typ,3500);
+  try{
+    const list=(DB.msgs[c.id]||[]).filter(m=>!m.del&&!m.sys).slice(-30);
+    const name=id=>id===AI_ID?'ИИ':(DB.users[id]&&DB.users[id].name)||'?';
+    const lines=list.slice(0,-1).map(m=>`${name(m.from)}: ${m.text||''}${m.img?' [фото]':m.sticker?' [стикер]':m.media?' ['+({voice:'голосовое',round:'кружок',video:'видео'}[m.media.k]||'файл')+']':''}`.slice(0,800)).join('\n');
+    /* a photo in this message, or in the message it answers */
+    let src=msg.img;if(!src&&msg.reply){const r=(DB.msgs[c.id]||[]).find(x=>x.id===msg.reply.id);if(r&&r.img)src=r.img}
+    let pic=null;if(src&&src.startsWith('/img/')){const b=await imgBuf(src.slice(5));if(b&&b.b.length<1.4e6){const d=b.b.toString('base64');pic=[`data:${b.t};base64,${d}`,b.t,d]}}
+    const q=(msg.text||'').replace(AI_CALL,'$1').trim()||(pic?'Что на фото? Если это задача — реши её пошагово.':'Привет!');
+    const extra=`Ты отвечаешь в ${c.type==='dm'?'личной переписке двух людей':'групповом чате «'+(c.name||'чат')+'»'}. Тебя позвал(а) ${u.name}. Отвечай коротко, если вопрос не требует подробностей. Последние сообщения чата (для контекста, не пересказывай их без просьбы):\n${lines||'(пусто)'}`;
+    let t='';await aiAsk(u,{tz:process.env.AI_TZ||'Asia/Almaty',extra,built:{msgs:[{r:'u',t:`${u.name}: ${q}`}],pic}},x=>{t+=x});
+    t=t.trim();if(!t)return;
+    const m={id:'m'+rid(8),from:AI_ID,ts:now(),text:t.slice(0,MAX_TEXT),reply:{id:msg.id,from:msg.from,text:(msg.text||'📷 Фото').slice(0,120)}};
+    addMsg(c,m);
+  }catch(e){if(!e.code)console.error('[ai chat]',e.message);else addMsg(c,{id:'m'+rid(8),from:AI_ID,ts:now(),text:'⚠️ '+e.message})}
+  finally{clearInterval(ti);AI_BUSY.delete(c.id)}
 }
 /* errors from people's phones and computers land in the server log, so they can be fixed */
 API['POST /api/clog']=(req,res,b,u)=>{if(!limit('clog:'+(u?u.id:'anon'),30,3600e3))return {ok:true};
@@ -1187,6 +1241,7 @@ function handle(ws,u,m){
       if(m.reply){const r=(DB.msgs[c.id]||[]).find(x=>x.id===String(m.reply));if(r&&!r.del)msg.reply={id:r.id,from:r.from,text:(r.text||(r.img?'📷 Фото':r.sticker?'Стикер':r.media?{voice:'🎤 Голосовое',round:'⭕ Видеосообщение',video:'🎬 Видео'}[r.media.k]:'')).slice(0,120)}}
       if(dk)SENT.set(dk,{id:msg.id,ts:now()});
       ws.send(JSON.stringify({t:'ack',cid:m.cid,id:msg.id,chat:c.id}));sendMsgTo(c,u,msg);
+      if(aiWanted(c,msg))aiInChat(c,u,msg);
       return;
     }
     case 'fwd':{ /* forward a message to another chat (or to Saved Messages) */
@@ -1375,7 +1430,7 @@ server.on('upgrade',(req,sock,head)=>{
 });
 setInterval(()=>{wss.clients.forEach(ws=>{if(!ws.isAlive)return ws.terminate();ws.isAlive=false;ws.ping()})},25e3).unref();
 
-load().then(where=>{migrate();dropGeo();pushInit();setTimeout(()=>imgMoveOut().catch(e=>console.error('[img]',e.message)),5000);return where}).then(where=>server.listen(PORT,()=>{
+load().then(where=>{migrate();dropGeo();aiBot();pushInit();setTimeout(()=>imgMoveOut().catch(e=>console.error('[img]',e.message)),5000);return where}).then(where=>server.listen(PORT,()=>{
   console.log(`\n  Manasenger работает: ${BASE}  (порт ${PORT})`);
   console.log(`  Данные: ${where} · пользователей ${Object.keys(DB.users).length}`);
   relayServers().then(l=>console.log(`  Звонки: ${l.length?'STUN + TURN ('+ICE_CACHE.src+')':'только STUN — TURN не задан, у части людей звонки не соединятся'}\n`));
