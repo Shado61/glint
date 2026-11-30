@@ -80,7 +80,7 @@ const COLORS=['#5b8cff','#a35bff','#ff5b9c','#ff8f3d','#26c6a6','#3dbbff','#f2c9
 function hashPass(p,salt=crypto.randomBytes(16).toString('hex')){return {salt,hash:crypto.scryptSync(p,salt,64).toString('hex')}}
 function checkPass(p,rec){const h=crypto.scryptSync(p,rec.salt,64);return crypto.timingSafeEqual(h,Buffer.from(rec.hash,'hex'))}
 const ghost=u=>!!(u&&u.ghost&&isPro(u)); /* Pro «невидимка»: others don't see online, last seen and read marks */
-const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,emo:isPro(u)&&u.emo||undefined,ring:isPro(u)&&u.ring||undefined,avatarVid:isPro(u)&&u.avatarVid||undefined,banner:u.banner||undefined,bot:u.bot||undefined});
+const pubUser=u=>u&&({id:u.id,username:u.username,name:u.name,color:u.color,avatar:u.avatar||'',bio:u.bio||'',online:!ghost(u)&&ONLINE.has(u.id),lastSeen:ghost(u)?0:u.lastSeen||0,bubble:u.bubble||null,pro:isPro(u)||undefined,emo:isPro(u)&&u.emo||undefined,ring:isPro(u)&&u.ring||undefined,avatarVid:isPro(u)&&u.avatarVid||undefined,banner:u.banner||undefined,bannerVid:isPro(u)&&u.bannerVid||undefined,bot:u.bot||undefined});
 /* message styles: a colour and a frame for your messages, seen by everyone */
 const BUBBLE_STYLES=['','ocean','sunset','grape','mint','candy','lava','neon','galaxy','gold','night','cloud','comic'];
 const BUBBLE_FRAMES=['','hearts','stars','flowers','crown','cat','fire','snow','music','butterfly','lace','rainbow'];
@@ -494,6 +494,12 @@ API['POST /api/profile']=(req,res,b,u)=>{
       u.avatar=putImg(pi);u.avatarVid='/media/'+id;m.keep=1;mark('x:'+id)}
     if(old&&('/media/'+old)!==u.avatarVid)mediaDelete(old)}
   /* a banner at the top of the profile: a picture for everybody, an animated GIF with Pro */
+  const dropBV=()=>{if(u.bannerVid){const old=u.bannerVid.slice(7);delete u.bannerVid;mediaDelete(old)}};
+  /* Pro: a video banner of any length (the video plays in a loop, its first frame is the picture until it loads) */
+  if(b.bannerVid){if(!isPro(u))throw E(402,'Видео-баннер — в Manasenger Pro');const id=String(b.bannerVid.url||'').replace(/^\/media\//,''),m=DB.media[id];
+    if(!m||m.owner!==u.id||m.kind!=='video')throw E(400,'Видео не найдено');const pi=cleanImg(b.bannerVid.poster);if(!pi||pi.length>600e3)throw E(400,'Нужна картинка из видео');
+    if(u.bannerVid!=='/media/'+id)dropBV();u.banner=putImg(pi);u.bannerVid='/media/'+id;m.keep=1;mark('x:'+id)}
+  else if(b.banner!==undefined)dropBV();
   if(b.banner!==undefined){if(!b.banner)delete u.banner;
     else{const gif=String(b.banner).startsWith('data:image/gif');if(gif&&!isPro(u))throw E(402,'Анимированный баннер — в Manasenger Pro');
       const bn=cleanImg(b.banner,true);if(!bn||bn.length>(gif?2.2e6:1.1e6))throw E(413,'Баннер слишком большой');u.banner=putImg(bn)}}
@@ -1254,7 +1260,7 @@ const PRO_FEATURES=[['🎮','Игры с друзьями','Уно, Дурак, 
   ['🌈','Сияющая аватарка','переливающееся кольцо вокруг аватарки любого цвета — готовые стили или свой цвет'],
   ['🎞','Анимированные стикеры','делайте стикеры из своих видео и GIF — кусочек до 3 секунд, круг, скругление или квадрат'],
   ['🌀','Живая аватарка','анимированная аватарка из GIF или видео-аватарка любой длины'],
-  ['🖼','Анимированный баннер','GIF-баннер в профиле (обычный баннер — для всех)'],
+  ['🖼','Видео-баннер','видео любой длины или GIF вверху профиля (обычный баннер-картинка — для всех)'],
   ['😎','Эмодзи-статус','свой эмодзи на аватарке рядом с именем'],
   ['🌌','Живые обои','медленно переливающиеся обои для чатов'],
   ['🎆','Эффекты Серийчика','салют, галактика и орбита в 3D, редкие окраски, материалы и наряды'],

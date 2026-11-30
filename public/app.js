@@ -584,11 +584,11 @@ function avatar(u,size='',dot=true){
   return `<span class="ava ${size} ${ring?'pro-ring':''}" style="--c:${esc(u.color||'#5b8cff')}${ring&&u.ring?';--ring:'+ringBg(u.ring):''}">${u.avatarVid&&(size==='xl'||size==='l')?`<video src="${esc(u.avatarVid)}" poster="${esc(u.avatar||'')}" autoplay loop muted playsinline preload="metadata"></video>`:u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?`<i class="emo">${esc(u.emo)}</i>`:''}</span>`;
 }
 /* ---------- Pro: a video avatar of any length; a banner at the top of the profile ---------- */
-function profTop(u){return u.banner?`<div class="pf-banner" style="background-image:url('${esc(u.banner)}')"></div>`:''}
-async function videoPoster(file){const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=URL.createObjectURL(file);
+function profTop(u){return u.bannerVid?`<div class="pf-banner"><video src="${esc(u.bannerVid)}" poster="${esc(u.banner||'')}" autoplay loop muted playsinline preload="metadata"></video></div>`:u.banner?`<div class="pf-banner" style="background-image:url('${esc(u.banner)}')"></div>`:''}
+async function videoPoster(file,wide){const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=URL.createObjectURL(file);
   try{await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(new Error('Не получилось открыть видео'))});v.currentTime=Math.min(.5,(v.duration||1)/3);await new Promise(ok=>{v.onseeked=ok;setTimeout(ok,1500)});
-    const S2=320,c=document.createElement('canvas');c.width=c.height=S2;const k=Math.max(S2/v.videoWidth,S2/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;
-    c.getContext('2d').drawImage(v,(S2-w)/2,(S2-h)/2,w,h);return {poster:c.toDataURL('image/jpeg',.82),dur:v.duration||0}}finally{URL.revokeObjectURL(v.src)}}
+    const W=wide?960:320,H=wide?320:320,c=document.createElement('canvas');c.width=W;c.height=H;const k=Math.max(W/v.videoWidth,H/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;
+    c.getContext('2d').drawImage(v,(W-w)/2,(H-h)/2,w,h);return {poster:c.toDataURL('image/jpeg',.82),dur:v.duration||0}}finally{URL.revokeObjectURL(v.src)}}
 function pickVideoAva(){if(!S.me.pro){proSheet('Видео-аватарка любой длины — в Manasenger Pro');return}
   const f=document.createElement('input');f.type='file';f.accept='video/*';f.onchange=async()=>{const x=f.files[0];if(!x)return;
     if(x.size>98e6)return toast('Видео больше 100 МБ — выберите покороче или сожмите');
@@ -597,11 +597,16 @@ function pickVideoAva(){if(!S.me.pro){proSheet('Видео-аватарка лю
       const r=await fetch('/api/upload?kind=video',{method:'POST',credentials:'same-origin',headers:{'Content-Type':x.type||'video/mp4'},body:x});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Не получилось загрузить');
       const p=await api('/api/profile',{avatarVid:{url:j.url,poster}});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);renderSide();closeLayer();toast('🎬 Видео-аватарка готова')}
     catch(e){toast(e.message)}};f.click()}
-function pickBanner(){const f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=async()=>{const x=f.files[0];if(!x)return;
+function pickBanner(){const f=document.createElement('input');f.type='file';f.accept='image/*,video/*';f.onchange=async()=>{const x=f.files[0];if(!x)return;
+  if(/^video\//.test(x.type)){if(!S.me.pro){proSheet('Видео-баннер любой длины — в Manasenger Pro');return}if(x.size>98e6)return toast('Видео больше 100 МБ — выберите покороче или сожмите');
+    toast('Загружаем видео-баннер…',60000);
+    try{const {poster}=await videoPoster(x,true);const r=await fetch('/api/upload?kind=video',{method:'POST',credentials:'same-origin',headers:{'Content-Type':x.type||'video/mp4'},body:x});
+      const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Не получилось загрузить');
+      const p=await api('/api/profile',{bannerVid:{url:j.url,poster}});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);closeLayer();settingsSheet();toast('🎬 Видео-баннер готов')}catch(e){toast(e.message)}return}
   try{let d;if(/gif/.test(x.type)){if(!S.me.pro){proSheet('Анимированный баннер — в Manasenger Pro');return}if(x.size>1.5e6)return toast('GIF-баннер — до 1,5 МБ');
       d=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(x)})}
     else{const u=URL.createObjectURL(x);d=await picScale(u,1600,.84);URL.revokeObjectURL(u);if(!d)return toast('Не получилось открыть картинку')}
-    const p=await api('/api/profile',{banner:d});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);closeLayer();settingsSheet();toast('🖼 Баннер обновлён')}
+    const p=await api('/api/profile',{banner:d});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);if(!p.me.bannerVid)delete S.me.bannerVid;closeLayer();settingsSheet();toast('🖼 Баннер обновлён')}
   catch(e){toast(e.message)}};f.click()}
 function chatAvatar(c,size){
   if(c.type==='dm')return avatar(peerOf(c),size);
@@ -4409,7 +4414,7 @@ document.addEventListener('click',async e=>{
     case 'ava':S.avaTarget=null;pickImage(f=>imageEditor(f,'avatar'));break;
     case 'avavid':closeLayer();pickVideoAva();break;
     case 'banner':pickBanner();break;
-    case 'bannerdel':{try{const p=await api('/api/profile',{banner:''});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);delete S.me.banner;closeLayer();toast('Баннер убран')}catch(err){toast(err.message)}break}
+    case 'bannerdel':{try{const p=await api('/api/profile',{banner:''});S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],p.me);delete S.me.banner;delete S.me.bannerVid;closeLayer();toast('Баннер убран')}catch(err){toast(err.message)}break}
     case 'grava':S.avaTarget={chat:S.cur};pickImage(f=>imageEditor(f,'avatar'));break;
     case 'gravadel':try{const r=await api('/api/chats/avatar',{chat:S.cur,img:''});S.chats[r.chat.id]=Object.assign(S.chats[r.chat.id],r.chat);delete S.chats[r.chat.id].avatar;closeLayer();renderSide();renderMain()}catch(err){toast(err.message)}break;
     case 'srvava':S.avaTarget={server:id};pickImage(f=>imageEditor(f,'avatar'));break;

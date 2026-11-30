@@ -1571,3 +1571,4 @@ body.in-game .mini-call{z-index:46}
 .pf-banner{height:120px;margin:-6px -16px 0;border-radius:22px 22px 0 0;background:#2a3145 center/cover no-repeat}
 .prof.has-bn{margin-top:-52px}.prof.has-bn>.ava,.prof.has-bn>button>.ava{box-shadow:0 0 0 4px var(--bg2,#141a2b)}
 .ava video{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+.pf-banner video{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}.pf-banner{overflow:hidden}
