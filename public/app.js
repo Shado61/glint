@@ -1393,6 +1393,9 @@ async function adminSheet(keep){
     ${ann?`<div class="adm-ann"><b>Сейчас висит:</b> ${esc(ann.text)}<small>${esc(ann.by||'')} · ${admAgo(ann.ts)}</small></div>`:''}
     <textarea class="input" id="admann" rows="2" maxlength="300" placeholder="Например: «Сегодня в 22:00 обновление, приложение перезапустится»"></textarea>
     <div class="btns" style="margin-top:8px">${ann?'<button class="gbtn" data-act="adm-annoff">Убрать</button>':''}<button class="gbtn primary" data-act="adm-ann">📣 Отправить всем</button></div>
+    <div class="section-t set-sec">✦ Manasenger Pro</div>
+    <div class="pro-code"><input class="input" id="admpro" placeholder="Логин, напр. m1lix" autocomplete="off"><input class="input" id="admprod" type="number" value="30" min="0" style="max-width:78px" title="дней (0 — снять)"><button class="gbtn" data-act="adm-pro">Выдать</button></div>
+    <div class="btns" style="margin-top:8px"><button class="gbtn" data-act="adm-codes">🎟 5 промокодов на 30 дней</button></div><div id="admcodes"></div>
     <div class="section-t set-sec">Доступ</div>
     <div class="set-row"><span class="mid"><b>Регистрация новых аккаунтов</b><small>${r.regClosed?'Закрыта — войти могут только те, у кого уже есть аккаунт':'Открыта — любой может создать аккаунт'}</small></span><button class="sw ${r.regClosed?'':'on'}" data-act="adm-reg" role="switch" aria-checked="${!r.regClosed}" aria-label="Регистрация"><i></i></button></div>
     <div class="section-t set-sec">Пользователи · ${r.total}${r.banned?` · <span style="color:var(--bad)">${r.banned} заблок.</span>`:''}</div>
@@ -3609,6 +3612,9 @@ document.addEventListener('click',async e=>{
       try{const r=await api('/api/block',{userId:uid,on});S.me.blocked=r.blocked;toast(on?'Заблокировано: этот человек больше не сможет вам писать и звонить':'Разблокировано');closeLayer();renderMain();renderSide()}catch(err){toast(err.message)}break}
     case 'blocklist':blockedSheet();break;
     case 'admin':adminSheet();break;
+    case 'adm-pro':{const n=(($('#admpro')||{}).value||'').trim().toLowerCase().replace(/^@/,''),d=+(($('#admprod')||{}).value||30);const x=(S.adm&&S.adm.users||[]).find(v=>v.username===n);
+      if(!x){toast('Нет пользователя @'+n);break}try{const r=await api('/api/admin/pro',{userId:x.id,days:d});toast(d>0?'Pro выдан @'+n+' до '+new Date(r.until).toLocaleDateString('ru-RU'):'Pro снят')}catch(err){toast(err.message)}break}
+    case 'adm-codes':{try{const r=await api('/api/admin/procodes',{n:5,days:30});const b=$('#admcodes');if(b)b.innerHTML=`<pre class="ai-code"><code>${r.codes.map(esc).join('\n')}</code></pre>`;try{await navigator.clipboard.writeText(r.codes.join('\n'));toast('Коды скопированы')}catch(e){}}catch(err){toast(err.message)}break}
     case 'adm-q':break;
     case 'adm-ban':{const uid=el.dataset.id,on=el.dataset.on==='1';if(on&&!el.dataset.sure){el.dataset.sure=1;const n=el.querySelector('.nm');if(n)n.textContent='Точно заблокировать?';else el.textContent='Точно?';return}
       try{await api('/api/admin/ban',{userId:uid,on});toast(on?'Аккаунт заблокирован':'Аккаунт разблокирован');await adminSheet(true);adminUser(uid)}catch(err){toast(err.message)}break}
