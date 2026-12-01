@@ -4,7 +4,7 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
 const GZ=new Map();
 /* version of the app files; the browser compares it with its own copy and reloads when they differ */
-const APP_VERSION=(()=>{try{return require('crypto').createHash('sha1').update(['app.js','pet.js','pet3d.js','games3d.js','gifmaker.js','fx.js','fxw.js','style.css','index.html','sw.js'].map(f=>fs.readFileSync(path.join(__dirname,'public',f))).join('')).digest('hex').slice(0,10)}catch(e){return 'dev'}})();
+const APP_VERSION=(()=>{try{return require('crypto').createHash('sha1').update(['app.js','pet.js','pet3d.js','games3d.js','gifmaker.js','fxar.js','offgames.js','offchess.js','fx.js','fxw.js','style.css','index.html','sw.js'].map(f=>fs.readFileSync(path.join(__dirname,'public',f))).join('')).digest('hex').slice(0,10)}catch(e){return 'dev'}})();
 const {WebSocketServer}=require('ws');
 
 /* ---------- config (.env for local runs, Environment in Render) ---------- */

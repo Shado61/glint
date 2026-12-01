@@ -3,7 +3,7 @@
    - The page itself is always asked from the server first (that is how a new version arrives), the saved copy only offline.
    - Pictures (/img/…) and the mask library never change: kept and shown instantly.
    - Push: message and call notifications even when Manasenger is closed. */
-const V='manasenger-v13',APP='mn-app',IMG='mn-img';
+const V='manasenger-v14',APP='mn-app',IMG='mn-img';
 self.addEventListener('install',e=>{self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>![V,APP,IMG].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 async function trim(name,max){const c=await caches.open(name),ks=await c.keys();if(ks.length>max)for(const k of ks.slice(0,ks.length-Math.round(max*.8)))await c.delete(k)}
@@ -56,6 +56,9 @@ self.addEventListener('notificationclick',e=>{
       await fetch('/api/call/reject',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({callId:d.callId})}).catch(()=>{});
       return;
     }
+    /* an invitation to a game: open the room (it used to open only the chat list) */
+    const gm=/#game=([A-Za-z0-9]{5})/.exec(d.url||'');
+    if(gm){const ws=await windows();const w=ws.find(x=>x.visibilityState==='visible')||ws[0];if(w){try{await w.focus()}catch(x){}w.postMessage({t:'notif-game',id:gm[1]});return}await self.clients.openWindow('/#game='+gm[1]);return}
     const msg=d.type==='call'?{t:'notif-call',callId:d.callId,answer:act==='answer'}:d.type==='gcall'?{t:'notif-gcall',chat:d.chat,answer:act==='answer'}:{t:'notif-chat',chat:d.chat};
     const url=d.type==='call'?`/#call=${d.callId}${act==='answer'?'&a=1':''}`:d.type==='gcall'?`/#gcall=${d.chat}${act==='answer'?'&a=1':''}`:(d.chat?`/#chat=${d.chat}`:'/');
     const ws=await windows();

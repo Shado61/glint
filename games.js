@@ -412,12 +412,16 @@ API['GET /api/game/stats']=(req,res,b,u)=>{need(u);if(!isPro(u))throw E(402,'И�
 /* ---------- API ---------- */
 API['POST /api/game/new']=(req,res,b,u)=>{need(u);const kind=String(b&&b.kind||'');if(!KINDS[kind])throw E(400,'Нет такой игры');
   if(!isPro(u))throw E(402,'Создавать игры можно с Manasenger Pro. Друзья присоединяются бесплатно');
-  leaveAll(u.id);const r={id:newId(),kind,host:u.id,players:[u.id],st:'lobby',g:null,log:[],ts:now()};ROOMS.set(r.id,r);WHERE.set(u.id,r.id);
+  leaveAll(u.id);const r={id:newId(),kind,host:u.id,players:[u.id],st:'lobby',g:null,log:[],ts:now()};ROOMS.set(r.id,r);WHERE.set(u.id,r.id);save();
   log(r,`${u.name} создал(а) комнату «${KINDS[kind].n}»`);return view(r,u.id)};
 API['POST /api/game/join']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id);
   if(r.players.includes(u.id))return view(r,u.id);
   if(r.st!=='lobby')throw E(400,'Игра уже началась');if(r.players.length>=KINDS[r.kind].max)throw E(400,'Комната заполнена');
   leaveAll(u.id);r.players.push(u.id);WHERE.set(u.id,r.id);log(r,`${u.name} присоединяется`);push(r);return view(r,u.id)};
+/* invitations you have not answered yet (kept 30 minutes): they are shown in «Игры», so a missed banner is not lost */
+const INV=new Map();
+API['POST /api/game/invites']=(req,res,b,u)=>{need(u);const L=(INV.get(u.id)||[]).filter(v=>{const r=ROOMS.get(v.id);return r&&r.st==='lobby'&&now()-v.ts<30*60e3&&!r.players.includes(u.id)});INV.set(u.id,L);
+  return {list:L.map(v=>{const r=ROOMS.get(v.id);return {id:v.id,kind:v.kind,name:v.name,from:v.from,fromId:v.fromId,n:r.players.length,max:KINDS[r.kind].max}})}};
 API['POST /api/game/get']=(req,res,b,u)=>{need(u);const id=b&&b.id||WHERE.get(u.id);if(!id)return {none:true};const r=ROOMS.get(String(id).toUpperCase());
   if(!r||!r.players.includes(u.id)){if(!b||!b.id)WHERE.delete(u.id);return {none:true}}return view(r,u.id)};
 API['POST /api/game/leave']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);drop(r,u.id,'вышел(а) из игры');return {ok:true}};
@@ -427,6 +431,7 @@ API['POST /api/game/kick']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(
 API['POST /api/game/invite']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);const x=DB.users[String(b.uid||'')];if(!x)throw E(404,'Нет такого пользователя');
   if(r.st!=='lobby')throw E(400,'Игра уже идёт');if((x.blocked||[]).includes(u.id))throw E(403,'Пользователь не принимает приглашения');
   const o={t:'gameinv',id:r.id,kind:r.kind,name:KINDS[r.kind].n,from:u.name,fromId:u.id};sendTo(x.id,o);
+  {const L=(INV.get(x.id)||[]).filter(v=>v.id!==r.id&&now()-v.ts<30*60e3);L.unshift(Object.assign({ts:now()},o));INV.set(x.id,L.slice(0,10))}
   pushTo(x.id,{type:'msg',tag:'game-'+r.id,title:'🎮 '+u.name+' зовёт играть',body:`${KINDS[r.kind].n} — нажмите, чтобы присоединиться. Код комнаты: ${r.id}`,icon:'/icon-192.png',url:'/#game='+r.id});
   return {ok:true}};
 API['POST /api/game/start']=(req,res,b,u)=>{need(u);const r=roomOf(b&&b.id,u);if(r.host!==u.id)throw E(403,'Начать игру может хозяин комнаты');

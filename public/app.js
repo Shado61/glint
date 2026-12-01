@@ -152,10 +152,11 @@ const G2D_DEF=new Set(['chess']);
 const g3Want=k=>store.get('gq','auto')!=='off'&&store.get('gv:'+k,G2D_DEF.has(k)?'2d':'3d')!=='2d';
 function g3Load(){if(window.GAMES3D)return Promise.resolve();if(G3L)return G3L;
   G3L=import('/games3d.js?v='+((/[?&]v=([\w-]+)/.exec((document.querySelector('script[src*="app.js"]')||{}).src||'')||[])[1]||'1')).catch(e=>{G3L=null;reportErr(e,'games3d');throw e});return G3L}
-function gamesSheet(){
-  const v=S.game;
+function gamesSheet(fresh){
+  const v=S.game;if(!fresh)api('/api/game/invites',{}).then(r=>{const was=JSON.stringify(S.ginv||[]);S.ginv=r.list||[];if(JSON.stringify(S.ginv)!==was&&document.querySelector('.sheet .g-list'))gamesSheet(true)}).catch(()=>{});
   sheet(`<h2>🎮 Игры с друзьями</h2>
     ${v?`<button class="row g-back" data-act="gshow"><span class="adm-ic">${GAME_INFO[v.kind].e}</span><span class="mid"><span class="nm">Вернуться в игру «${esc(v.name)}»</span><span class="sub"><span class="lm">Комната ${esc(v.id)} · ${v.players.length} игр.</span></span></span><span class="adm-chev">›</span></button>`:''}
+    ${(S.ginv||[]).length?`<div class="section-t">Вас зовут играть</div>${S.ginv.map(x=>`<button class="row" data-act="gjoin" data-id="${esc(x.id)}"><span class="adm-ic">${(GAME_INFO[x.kind]||{}).e||'🎮'}</span><span class="mid"><span class="nm">${esc(x.from)} · ${esc(x.name)}</span><span class="sub"><span class="lm">Комната ${esc(x.id)} · ${x.n}/${x.max} игр. — нажмите, чтобы войти</span></span></span></button>`).join('')}`:''}
     <p class="hint">${S.me.pro?'Создайте комнату и позовите друзей — им Pro не нужен, присоединиться может любой.':'Создавать комнаты можно с ✦ Manasenger Pro. Присоединиться к игре друга можно бесплатно — по приглашению или коду.'}</p>
     <div class="g-list">${Object.entries(GAME_INFO).map(([k,g])=>`<div class="g-card gk-${k}"><div class="g-ico">${g.e}</div><div class="mid"><b>${g.n}</b><small>${g.p}</small><p>${g.d}</p></div>
       <span class="g-cbtns"><button class="gbtn primary" data-act="gnew" data-v="${k}">${S.me.pro?'Создать':'✦ Создать'}</button>${G_BOTK.has(k)?`<button class="gbtn" data-act="gbotq" data-v="${k}">С ботом</button>`:''}</span></div>`).join('')}</div>
@@ -213,7 +214,20 @@ function gMenuSheet(){const v=S.game;if(!v)return;sheet(`<h2>${GAME_INFO[v.kind]
       <button class="row bad" data-act="gleave"><span class="adm-ic">🚪</span><span class="mid"><span class="nm">Выйти из игры</span></span></button></div>`);}
 function gameClose(destroy){const scr=$('#gameScr');if(!scr)return;clearInterval(gameDraw.tk);clearInterval(gameDraw.ti);if(S.cbGhost){S.cbGhost.el.remove();S.cbGhost=null}document.querySelectorAll('.cb-fly,.cb-ghost').forEach(x=>x.remove());CBD=null;if(G3&&!destroy&&G3.sleep)G3.sleep();
   if(destroy){if(G3){G3.destroy();G3=null}scr.remove()}else scr.hidden=true;document.body.classList.remove('in-game');gamePill()}
-const gAct=async(a,extra)=>{const v=S.game;if(!v)return;try{gameSet(await api('/api/game/act',Object.assign({id:v.id,a},extra||{})))}catch(e){toast(e.message)}};
+/* a move is shown at once (the server confirms it a moment later): no waiting for the internet in chess and checkers */
+function gLocalMove(v,ex){const g=v.g;if(!g||!ex||v.st!=='play'||g.p[g.turn]!==S.me.id)return false;
+  if(v.kind==='ttt'||v.kind==='gomoku'||v.kind==='c4'){const n=v.kind==='c4'?7:g.n,b=g.b.slice();let x=ex.x|0,y=ex.y|0;
+    if(v.kind==='c4'){y=-1;for(let i=0;i<6;i++)if(b[i*7+x]==null){y=i;break}if(y<0)return false}else if(b[y*n+x]!=null)return false;
+    b[y*n+x]=g.turn;S.game=Object.assign({},v,{g:Object.assign({},g,{b,last:[x,y],turn:g.turn^1})});gameDraw();return true}
+  if(!ex.from||!ex.to||!['chess','checkers'].includes(v.kind))return false;
+  const m=(g.moves||[]).find(m=>m.from[0]===ex.from[0]&&m.from[1]===ex.from[1]&&m.to[0]===ex.to[0]&&m.to[1]===ex.to[1]);if(!m)return false;
+  const b=g.b.map(r=>r.slice()),[fx,fy]=ex.from,[tx,ty]=ex.to;let P=b[fy][fx];b[fy][fx]=null;
+  if(v.kind==='chess'){if(P[1]==='P'&&m.ep)b[fy][tx]=null;if(P[1]==='K'&&Math.abs(tx-fx)===2){const rf=tx>fx?7:0,rt=tx>fx?5:3;b[fy][rt]=b[fy][rf];b[fy][rf]=null}if(P[1]==='P'&&(ty===7||ty===0))P=P[0]+(ex.promo||'Q')}
+  else if(!P.k&&((P.c==='w'&&ty===7)||(P.c==='b'&&ty===0)))P=Object.assign({},P,{k:true});
+  b[ty][tx]=P;S.game=Object.assign({},v,{g:Object.assign({},g,{b,last:{from:ex.from,to:ex.to},moves:[],check:false,turn:m.cap?g.turn:g.turn^1})});S.gLocal=Date.now();gameDraw();return true}
+const gAct=async(a,extra)=>{const v=S.game;if(!v)return;const opt=a==='move'&&gLocalMove(v,extra);
+  try{gameSet(await api('/api/game/act',Object.assign({id:v.id,a},extra||{})))}
+  catch(e){toast(e.message);if(opt){try{const r=await api('/api/game/get',{id:v.id});gameSet(r&&!r.none?r:v)}catch(x){gameSet(v)}}}};
 const gName=id=>{const p=S.game&&S.game.players.find(x=>x.id===id);return p?p.name:(S.users[id]||{}).name||'Игрок'};
 const UNO_RU={r:'красный',y:'жёлтый',g:'зелёный',b:'синий'},UNO_HEX={r:'#e8383d',y:'#f5c518',g:'#22b06a',b:'#1f7ae0'};
 function gamePlayable(v){const g=v.g;if(!g||!g.hand)return [];
@@ -620,8 +634,15 @@ async function gameInvite(){const v=S.game;if(!v)return;
 function gameInvBanner(m){let b=$('#gameInv');if(!b){b=document.createElement('div');b.id='gameInv';b.className='game-inv glass';document.body.appendChild(b)}
   b.innerHTML=`<span class="gi-e">${(GAME_INFO[m.kind]||{}).e||'🎮'}</span><span class="mid"><b>${esc(m.from)} зовёт играть</b><small>${esc(m.name)} · код ${esc(m.id)}</small></span><button class="gbtn primary" data-act="gjoin" data-id="${esc(m.id)}">Играть</button><button class="gbtn ic" data-act="ginvx" aria-label="Закрыть">${ic('x')}</button>`;
   navigator.vibrate&&navigator.vibrate([20,60,20]);clearTimeout(gameInvBanner.t);gameInvBanner.t=setTimeout(()=>{const x=$('#gameInv');if(x)x.remove()},60000)}
-async function gameRestore(){try{const h=/#game=([A-Za-z0-9]{5})/.exec(location.hash);if(h){history.replaceState(null,'',location.pathname+location.search);gameOpen(await api('/api/game/join',{id:h[1]}));return}
-  const r=await api('/api/game/get',{});if(r&&!r.none){S.game=r;gamePill()}}catch(e){}}
+/* joining a room by its code: tries again if the connection hiccups, and always says what went wrong */
+async function gameJoin(code){code=String(code||'').trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(code))return toast('Код — 5 букв и цифр');
+  if(S.game&&S.game.id===code&&S.game.players&&S.game.players.some(p=>p.id===S.me.id)){gameOpen();return}
+  const ib=$('#gameInv');if(ib)ib.remove();toast('Заходим в комнату '+code+'…',4000);
+  for(let i=0;i<3;i++){try{gameOpen(await api('/api/game/join',{id:code}));S.ginv=(S.ginv||[]).filter(x=>x.id!==code);return}
+    catch(e){if(e.status&&e.status<500&&e.status!==429){toast(e.message,4000);return}if(i===2){toast(e.message||'Нет связи с сервером — попробуйте ещё раз',4000);return}await new Promise(r=>setTimeout(r,900*(i+1)))}}}
+async function gameRestore(){const h=/#game=([A-Za-z0-9]{5})/.exec(location.hash);if(h){history.replaceState(null,'',location.pathname+location.search);await gameJoin(h[1]);return}
+  try{const r=await api('/api/game/get',{});if(r&&!r.none){S.game=r;gamePill();return}}catch(e){}
+  try{if(localStorage.getItem('offgames')&&localStorage.getItem('offgames')!=='[]'){const O=await offLoad();const r=O.call('/api/game/get',{});if(r&&!r.none&&r.st==='play'){S.game=r;gamePill();O.resume()}}}catch(e){}}
 
 async function catchupSheet(){
   if(!S.me.pro){proSheet('Пересказ непрочитанного — в Manasenger Pro');return}
@@ -634,10 +655,18 @@ function reportErr(e,at){try{console.error(e);if(++errN>15)return;const msg=Stri
   fetch('/api/clog',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,at:at||'',v:document.documentElement.dataset.v||''})}).catch(()=>{})}catch(x){}}
 addEventListener('error',e=>{if(e.error)reportErr(e.error,'global')});
 addEventListener('unhandledrejection',e=>reportErr(e.reason,'promise'));
+/* games with bots without internet (offgames.js — the same rules and bots as the server, on the phone) */
+const APPV=((/[?&]v=([\w-]+)/.exec((document.querySelector('script[src*="app.js"]')||{}).src||'')||[])[1]||'1');
+let OFFP=null;
+function offLoad(){if(window.OFFGAMES)return Promise.resolve(window.OFFGAMES);return OFFP||(OFFP=new Promise((ok,bad)=>{window.OFFGAMES_V=APPV;const s=document.createElement('script');s.src='/offgames.js?v='+APPV;
+  s.onload=()=>{const O=window.OFFGAMES;if(!O)return bad(new Error('Игры без интернета не загрузились'));O.setMe(S.me);O.on(v=>{if(!S.game||S.game.id===v.id)gameSet(v)},m=>gEmote(m));ok(O)};
+  s.onerror=()=>{OFFP=null;bad(new Error('Игры без интернета ещё не скачаны — откройте приложение один раз с интернетом'))};document.head.appendChild(s)}))}
+const offRoom=b=>b&&((typeof b.id==='string'&&/^L[A-Z0-9]{4}$/.test(b.id))||b.offline);
 async function api(path,body){
+  if(path.startsWith('/api/game/')&&offRoom(body)){const O=await offLoad();return O.call(path,body)}
   const r=await fetch(path,body===undefined?{credentials:'same-origin'}:{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   let j=null;try{j=await r.json()}catch(e){}
-  if(!r.ok)throw new Error((j&&j.error)||'Нет связи с сервером');
+  if(!r.ok){const e=new Error((j&&j.error)||'Нет связи с сервером');e.status=r.status;throw e}
   return j;
 }
 let tt;function toast(t,ms){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),ms||Math.max(2800,t.length*55))}
@@ -973,8 +1002,21 @@ async function authSubmit(f){
 }
 
 /* =================================================================== BOOT */
+/* ---------- without internet: chats, contacts and the last messages are kept on the device ---------- */
+const OFFDB=(()=>{let p=null;const db=()=>p||(p=new Promise((ok,bad)=>{const r=indexedDB.open('mn-off',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>{p=null;bad(r.error)}}));
+  const tx=(mode,f)=>db().then(d=>new Promise(ok=>{const t=d.transaction('kv',mode),q=f(t.objectStore('kv'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>ok(undefined)})).catch(()=>undefined);
+  return {get:k=>tx('readonly',o=>o.get(k)),set:(k,v)=>tx('readwrite',o=>o.put(v,k)),clear:()=>tx('readwrite',o=>o.clear())}})();
+const offNet=e=>!e||!e.status; /* no answer at all: the internet is gone (an error from the server has a status) */
+const OFFT={};function offSaveChat(id){if(!id||!S.msgs[id])return;clearTimeout(OFFT[id]);OFFT[id]=setTimeout(()=>{const L=(S.msgs[id]||[]).filter(m=>!m.pending&&!m.tmp).slice(-80);OFFDB.set('m:'+id,L)},2500)}
+function offBanner(){let b=$('#offBar');const on=!!S.offline;if(!on){if(b)b.remove();return}if(!b){b=document.createElement('div');b.id='offBar';b.className='off-bar glass';document.body.appendChild(b)}
+  b.innerHTML=`<b>Нет интернета</b><span>Переписка сохранена на телефоне, новые сообщения уйдут сами, когда появится связь. Игры с ботами работают.</span>`}
+addEventListener('offline',()=>{S.offline=true;offBanner()});
+setTimeout(()=>{if(navigator.onLine)['/offgames.js?v=','/offchess.js?v='].forEach(u=>fetch(u+APPV).catch(()=>{}))},20000);addEventListener('online',()=>{if(WS&&WS.readyState===1){S.offline=false;offBanner()}else wsKick&&wsKick()});
 async function boot(){
-  let r;try{r=await api('/api/me')}catch(e){$('#app').innerHTML=`<div class="auth"><div class="card glass empty"><b>Нет связи</b>Проверь интернет и обнови страницу.</div></div>`;return}
+  let r;try{r=await api('/api/me');if(r&&r.me)OFFDB.set('me',r)}catch(e){
+    const c=offNet(e)?await OFFDB.get('me'):null;
+    if(!c||!c.me){$('#app').innerHTML=`<div class="auth"><div class="card glass empty"><b>Нет связи</b>Проверь интернет и обнови страницу.</div></div>`;return}
+    r=c;S.offline=true;setTimeout(offBanner,300)}
   if(!r.me){
     /* the browser lost its sign-in (cleared cookies, a new app window): sign back in with the one kept on this device */
     const t=store.get('tok','');
@@ -1065,6 +1107,7 @@ function pushSetup(){
     const m=e.data||{};
     if(m.t==='notif-chat'&&S.chats[m.chat]){if(S.chats[m.chat].server)S.view=S.chats[m.chat].server;openChat(m.chat)}
     if(m.t==='notif-gcall'&&S.chats[m.chat]){const c=S.chats[m.chat];if(c.server)S.view=c.server;openChat(m.chat);if(m.answer)gcStart(m.chat,(c.gcall&&c.gcall.kind)||'audio')}
+    if(m.t==='notif-game'&&m.id){gameJoin(m.id);return}
     if(m.t==='live-hangup'){liveHangup();return}
     if(m.t==='notif-call'){if(CALL&&CALL.id===m.callId&&CALL.state==='ringing'){if(m.answer)acceptCall()}else S.callAct={id:m.callId,answer:m.answer}}
   });
@@ -1235,7 +1278,7 @@ async function openChat(id){
     m.style.transition='transform .42s cubic-bezier(.32,.72,0,1)';m.style.transform='translate3d(0,0,0)';if(sd){sd.style.transition='transform .42s cubic-bezier(.32,.72,0,1),filter .42s';sd.style.transform='translate3d(-28%,0,0)';sd.style.filter='brightness(.75)'}
     clearTimeout(S.pushT);S.pushT=setTimeout(()=>{m.style.transition='';m.style.transform='';if(sd){sd.style.transition='';sd.style.transform='';sd.style.filter=''}a.classList.remove('peek','pushing');petFloat()},430)}}
   if(!S.msgs[id]){
-    try{const r=await api('/api/messages?chat='+id);S.msgs[id]=outInto(id,mergeMsgs(r.messages,S.msgs[id]));S.more[id]=r.more}catch(e){toast(e.message);S.msgs[id]=S.msgs[id]||[]}
+    try{const r=await api('/api/messages?chat='+id);S.msgs[id]=outInto(id,mergeMsgs(r.messages,S.msgs[id]));S.more[id]=r.more;offSaveChat(id)}catch(e){if(offNet(e)){const L=await OFFDB.get('m:'+id);S.msgs[id]=outInto(id,mergeMsgs(L||[],S.msgs[id]));S.offline=true;offBanner()}else{toast(e.message);S.msgs[id]=S.msgs[id]||[]}}
     if(S.cur===id)renderMsgs(true);
   }
   markRead();
@@ -2201,6 +2244,7 @@ const OUTBOX=new Map(); /* cid -> {chat,p,tmp} */
 function outSave(){try{store.set('outbox',[...OUTBOX.values()].filter(x=>!x.p.img&&!x.p.media||x.p.media).map(x=>({chat:x.chat,p:x.p,ts:x.tmp?x.tmp.ts:Date.now()})).slice(-50))}catch(e){}}
 function outSend(chat,p,tmp){OUTBOX.set(p.cid,{chat,p,tmp});outSave();wsSend(p)}
 function outFlush(){OUTBOX.forEach(x=>wsSend(x.p))}
+setInterval(()=>{if(S.cur&&!document.hidden)offSaveChat(S.cur)},15000);
 function outRestore(){ /* left from last time the app was open: shown as "sending" and sent again */
   const l=store.get('outbox',[]);if(!Array.isArray(l))return;
   l.forEach(x=>{if(!x||!x.p||!x.p.cid||Date.now()-(x.ts||0)>36e5*6)return;
@@ -2226,14 +2270,14 @@ function connect(){
     if(wsTry>0){ /* back after a drop: catch up on what was missed */
       try{const r=await api('/api/me');if(!r.me)return location.reload();r.chats.forEach(c=>S.chats[c.id]=c);r.users.forEach(u=>S.users[u.id]=u);S.servers={};(r.servers||[]).forEach(g=>S.servers[g.id]=g);setMe(r);loadStories();if(VC)voiceRejoin();
         if(S.cur){const m=await api('/api/messages?chat='+S.cur);S.msgs[S.cur]=outInto(S.cur,m.messages);S.more[S.cur]=m.more}
-        if(S.game){try{const gr=await api('/api/game/get',{});if(gr&&!gr.none)gameSet(gr);else gameSet(null)}catch(e){}} /* the game catches up with moves made while the connection was down */
+        if(S.game&&!S.game.local){try{const gr=await api('/api/game/get',{});if(gr&&!gr.none)gameSet(gr);else gameSet(null)}catch(e){}} /* the game catches up with moves made while the connection was down */
         Object.keys(S.msgs).forEach(k=>{if(k!==S.cur)delete S.msgs[k]});renderSide();renderMsgs();renderStatus();markRead();updateTitle()}catch(e){}
     }
-    wsTry=0;wsLastIn=Date.now();sendVis();outFlush();
+    wsTry=0;wsLastIn=Date.now();sendVis();outFlush();if(S.offline){S.offline=false;offBanner();toast('Связь вернулась',1500)}
   };
   WS.onmessage=e=>{wsLastIn=Date.now();let m;try{m=JSON.parse(e.data)}catch(x){return}
     try{onWS(m)}catch(x){reportErr(x,'ws:'+m.t)}}; /* one broken event must not stop the rest */
-  WS.onclose=()=>{wsTry++;wsTimer=setTimeout(connect,Math.min(15000,600*2**Math.min(wsTry,5)))};
+  WS.onclose=()=>{wsTry++;if(wsTry>=2&&!navigator.onLine&&!S.offline){S.offline=true;offBanner()}wsTimer=setTimeout(connect,Math.min(15000,600*2**Math.min(wsTry,5)))};
 }
 function wsSend(o){if(WS&&WS.readyState===1){WS.send(JSON.stringify(o));return true}return false}
 /* like Telegram's "fasterdom": many events in a row (a burst of messages, reactions, typing) are drawn once, in the next screen frame */
@@ -4438,9 +4482,8 @@ document.addEventListener('click',async e=>{
           <div class="adm-chart st-hours">${r.hours.map((v,i)=>`<div title="${i}:00 — ${v}"><i style="height:${Math.max(3,Math.round(v/mx*100))}%"></i><small>${i%6===0?i:''}</small></div>`).join('')}</div>
           ${r.emoji.length?`<div class="section-t set-sec">Любимые эмодзи</div><div class="st-emo">${r.emoji.map(([e,n])=>`<span>${esc(e)}<small>${n}</small></span>`).join('')}</div>`:''}
           ${r.words.length?`<div class="section-t set-sec">Частые слова</div><div class="st-words">${r.words.map(([w,n])=>`<span>${esc(w)} <small>${n}</small></span>`).join('')}</div>`:''}`)}catch(err){toast(err.message);closeLayer()}break}
-    case 'gnew':{if(!S.me.pro){proSheet('Создавать игры с друзьями можно с Manasenger Pro');break}try{gameOpen(await api('/api/game/new',{kind:el.dataset.v}))}catch(err){toast(err.message)}break}
-    case 'gjoin':{const code=(el.dataset.id||($('#gcode')||{}).value||'').trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(code)){toast('Код — 5 букв и цифр');break}
-      const ib=$('#gameInv');if(ib)ib.remove();try{gameOpen(await api('/api/game/join',{id:code}))}catch(err){toast(err.message)}break}
+    case 'gnew':{if(!S.me.pro){proSheet('Создавать игры с друзьями можно с Manasenger Pro');break}if(S.offline||!navigator.onLine){toast('Без интернета можно играть только с ботами — нажмите «С ботом»',3500);break}try{gameOpen(await api('/api/game/new',{kind:el.dataset.v}))}catch(err){toast(err.message)}break}
+    case 'gjoin':closeLayer();gameJoin(el.dataset.id||($('#gcode')||{}).value||'');break;
     case 'ginvx':{const ib=$('#gameInv');if(ib)ib.remove();break}
     case 'gshow':gameOpen();break;
     case 'ghide':gameClose(false);break;
@@ -4474,7 +4517,9 @@ document.addEventListener('click',async e=>{
     case 'gbot':{try{gameSet(await api('/api/game/bot',{id:S.game.id,lvl:el.dataset.v,elo:+el.dataset.elo||undefined}))}catch(err){toast(err.message)}break}
     case 'gbotq':{if(!S.me.pro){proSheet('Создавать игры с друзьями и ботами можно с Manasenger Pro');break}gBotPick(el.dataset.v);break}
     case 'gbotgo':{const k=el.dataset.k,elo=+el.dataset.elo||0,lvl=el.dataset.v||'normal',n=Math.max(1,+(($('#gbotn')||{}).value||{uno:2,durak:2,poker:3,liar:2}[k]||1));closeLayer();
-      try{let v=await api('/api/game/new',{kind:k});for(let i=0;i<n;i++)v=await api('/api/game/bot',{id:v.id,lvl,elo:elo||undefined});
+      try{let v;const off=S.offline||!navigator.onLine;
+        try{v=await api('/api/game/new',{kind:k,offline:off||undefined})}catch(e){if(off||!offNet(e))throw e;S.offline=true;offBanner();v=await api('/api/game/new',{kind:k,offline:true})}
+        for(let i=0;i<n;i++)v=await api('/api/game/bot',{id:v.id,lvl,elo:elo||undefined});
         if(v.players.length>=v.min)v=await api('/api/game/start',{id:v.id});gameOpen(v)}catch(err){toast(err.message)}break}
     case 'ghold':gAct('hold',{i:+el.dataset.v});break;
     case 'gresign':if(confirm('Сдаться?'))gAct('resign');break;
@@ -4662,7 +4707,7 @@ document.addEventListener('click',async e=>{
       const b={name:$('#pname').value,bio:$('#pbio').value};
       if($('#nwp').value){b.password=$('#op').value;b.newPassword=$('#nwp').value}
       try{const r=await api('/api/profile',b);S.me=S.users[S.me.id]=Object.assign(S.users[S.me.id],r.me);closeLayer();toast('Сохранено');renderSide()}catch(err){toast(err.message)}break}
-    case 'logout':if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Точно выйти?';return}await api('/api/logout',{token:store.get('tok','')}).catch(()=>{});store.set('tok','');try{const sub=PUSH_OK&&await (await navigator.serviceWorker.ready).pushManager.getSubscription();if(sub)await api('/api/push/unsub',{endpoint:sub.endpoint})}catch(e){}location.reload();break;
+    case 'logout':if(!el.dataset.sure){el.dataset.sure=1;el.textContent='Точно выйти?';return}await OFFDB.clear();await api('/api/logout',{token:store.get('tok','')}).catch(()=>{});store.set('tok','');try{const sub=PUSH_OK&&await (await navigator.serviceWorker.ready).pushManager.getSubscription();if(sub)await api('/api/push/unsub',{endpoint:sub.endpoint})}catch(e){}location.reload();break;
   }
 });
 document.addEventListener('focusin',e=>{if(e.target.id==='txt'&&mobile()){S.stk=false;renderStickers();setTimeout(()=>{const b=$('#msgs');if(b)b.scrollTop=b.scrollHeight},300)}});
@@ -4713,7 +4758,7 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.dataset)return;
   if(t.dataset.pad){PAD.vol=+t.value;store.set('padVol',PAD.vol);const v=t.parentNode.querySelector('.mv');if(v)v.textContent=Math.round(PAD.vol*100)+'%'}
   if(t.dataset.spk){SPK.vol=+t.value;store.set('spkVol',SPK.vol);applySpeaker();spkLevels();const v=t.parentNode.querySelector('.mv');if(v)v.textContent=Math.round(SPK.vol*100)+'%'}});
 document.addEventListener('input',e=>{if(e.target.id==='admq'){const q=e.target.value.toLowerCase();document.querySelectorAll('.adm-row').forEach(x=>x.style.display=x.dataset.q.includes(q)?'':'none')}});
-addEventListener('hashchange',()=>{if(hashTab())return;const jm=/^#join\/([\w-]{4,20})$/.exec(location.hash);if(jm&&S.me){history.replaceState(null,'',location.pathname);joinSheet(jm[1])}
+addEventListener('hashchange',()=>{if(/#game=[A-Za-z0-9]{5}/.test(location.hash)&&S.me){gameRestore();return}if(hashTab())return;const jm=/^#join\/([\w-]{4,20})$/.exec(location.hash);if(jm&&S.me){history.replaceState(null,'',location.pathname);joinSheet(jm[1])}
   const pm=/^#pack\/(p[\w-]{4,20})$/.exec(location.hash);if(pm&&S.me){history.replaceState(null,'',location.pathname);packPreview(pm[1])}});
 addEventListener('resize',()=>{if(S.me)$('#app').classList.toggle('open',!!S.cur)});
 setInterval(()=>{if(S.cur)renderStatus()},60e3);
