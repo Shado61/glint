@@ -1761,3 +1761,6 @@ html.ui-noanim .bf-glow,.lite .bf-glow{animation:none}
 .cb-sq.hov .cb-dot{transform:scale(1.6)}
 .cb-dot,.cb-ring{transition:transform .12s}
 html.ui-noanim .cb-sq.sel .cb-pc{transition:none}
+/* pieces of the other 2D boards can move on their own (drop, pop, flip) */
+.fb-p{display:inline-block;font-style:normal;position:relative;z-index:2;line-height:1;will-change:auto;backface-visibility:visible}
+.fb.c4{overflow:visible}

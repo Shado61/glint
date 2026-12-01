@@ -37,6 +37,8 @@ async function load(){
     await pool.query('CREATE TABLE IF NOT EXISTS glint_kv(k text PRIMARY KEY, v text NOT NULL)');
     /* videos and voice messages: kept as binary in their own table and read in pieces, never all in memory */
     await pool.query('CREATE TABLE IF NOT EXISTS glint_media(k text PRIMARY KEY, b bytea NOT NULL)');
+    /* stored without compression: then a piece of a video is read without unpacking the whole file */
+    try{await pool.query('ALTER TABLE glint_media ALTER COLUMN b SET STORAGE EXTERNAL')}catch(e){}
     const r=await pool.query('SELECT k,v FROM glint_kv');
     for(const {k,v} of r.rows){
       const o=JSON.parse(v),id=k.slice(2);
@@ -240,7 +242,7 @@ function migrate(){
 const MEDIA_DIR=path.join(__dirname,'data','media');
 /* removes a file for good (used when a view-once message has been seen by everyone) */
 async function mediaDelete(id){
-  const m=DB.media[id];if(!m)return;delete DB.media[id];mark('x:'+id);
+  mcDrop(id);  const m=DB.media[id];if(!m)return;delete DB.media[id];mark('x:'+id);
   try{if(pool)await pool.query('DELETE FROM glint_media WHERE k=$1',[id]);else fs.unlinkSync(path.join(MEDIA_DIR,id))}catch(e){}
 }
 const MEDIA_MAX={voice:10e6,round:25e6,video:45e6},MEDIA_TYPES=/^(video\/(mp4|webm|quicktime|x-matroska|3gpp)|audio\/(webm|ogg|mp4|mpeg|aac|x-m4a|wav))(;.*)?$/;
@@ -249,6 +251,16 @@ async function mediaSave(id,buf){
   if(pool)await pool.query('INSERT INTO glint_media(k,b) VALUES($1,$2) ON CONFLICT(k) DO UPDATE SET b=EXCLUDED.b',[id,buf]);
   else{fs.mkdirSync(MEDIA_DIR,{recursive:true});fs.writeFileSync(path.join(MEDIA_DIR,id),buf)}
 }
+/* videos kept in memory (most recently used first): avatars and banners are watched again and again, and
+   reading a big file piece by piece from the database is slow. The first viewer loads it once, the rest get it instantly */
+const MCACHE=new Map(),MLOAD=new Map();let MCB=0;const MC_MAX=+(process.env.MEDIA_CACHE_MB||90)*1e6,MC_ONE=30e6;
+function mcPut(id,b){if(!b||b.length>MC_ONE)return;if(MCACHE.has(id))MCB-=MCACHE.get(id).length;MCACHE.set(id,b);MCB+=b.length;
+  while(MCB>MC_MAX&&MCACHE.size){const [k,v]=MCACHE.entries().next().value;MCACHE.delete(k);MCB-=v.length}}
+function mcDrop(id){const b=MCACHE.get(id);if(b){MCB-=b.length;MCACHE.delete(id)}}
+async function mediaBuf(id){const b=MCACHE.get(id);if(b){MCACHE.delete(id);MCACHE.set(id,b);return b}
+  const m=DB.media[id];if(!m||m.size>MC_ONE||m.once)return null;
+  if(!MLOAD.has(id))MLOAD.set(id,mediaRange(id,0,m.size).then(x=>{MLOAD.delete(id);if(x&&x.length===m.size)mcPut(id,x);return x&&x.length===m.size?x:null},e=>{MLOAD.delete(id);return null}));
+  return MLOAD.get(id)}
 async function mediaRange(id,start,len){
   if(pool){const r=await pool.query('SELECT substring(b from $2 for $3) AS b FROM glint_media WHERE k=$1',[id,start+1,len]);return r.rows[0]?r.rows[0].b:null}
   return await new Promise((ok,bad)=>{const fd=fs.openSync(path.join(MEDIA_DIR,id),'r'),b=Buffer.alloc(len);fs.read(fd,b,0,len,start,(e,n)=>{fs.closeSync(fd);e?bad(e):ok(b.subarray(0,n))})});
@@ -268,6 +280,7 @@ async function upload(req,res,u,url){
   const id=crypto.randomBytes(12).toString('hex');
   await mediaSave(id,buf);
   DB.media[id]={t:type.split(';')[0],size:buf.length,owner:u.id,kind,ts:now()};mark('x:'+id);
+  if(kind!=='voice')mcPut(id,buf);
   u.mediaBytes=(u.mediaBytes||0)+buf.length;mark('u:'+u.id);
   send(res,200,{url:'/media/'+id,id});
 }
@@ -284,6 +297,8 @@ async function serveMedia(req,res,id,once){
   if(code===206)h['Content-Range']=`bytes ${start}-${end}/${total}`;
   if(req.method==='HEAD'){res.writeHead(code,h);return res.end()}
   res.writeHead(code,h);
+  /* avatars, banners and other videos up to 30 MB come from memory */
+  if(!once&&(m.keep||m.kind==='video'||m.kind==='round')){const b=await mediaBuf(id).catch(()=>null);if(b){res.end(b.subarray(start,end+1));return}}
   const CH=1<<20;try{for(let p=start;p<=end;p+=CH){const b=await mediaRange(id,p,Math.min(CH,end-p+1));if(!b)break;if(!res.write(b))await new Promise(k=>res.once('drain',k));if(res.destroyed)break}}catch(e){console.error('[media]',e.message)}
   res.end();
 }
@@ -1335,6 +1350,10 @@ API['POST /api/chat/stats']=(req,res,b,u)=>{need(u);const c=DB.chats[String(b&&b
     by:top(by,20).map(([id,n])=>({id,name:(DB.users[id]||{}).name||'Удалённый',n})),hours,emoji:top(emo,8),words:top(words,10)}};
 /* Render's free plan puts the server to sleep after 15 minutes without visitors; a visit to itself every 10 minutes keeps it awake
    (KEEP_AWAKE=0 turns this off). Note: a free Render account has 750 hours a month for all its free services together. */
+/* after a restart the newest video avatars and banners are loaded into memory in the background,
+   so even the first person who opens a profile sees the video start at once */
+async function mediaWarm(){const ids=Object.entries(DB.media).filter(([k,m])=>m.keep&&m.size<=MC_ONE).sort((a,b)=>(b[1].ts||0)-(a[1].ts||0)).map(([k])=>k);
+  for(const id of ids){if(MCB>MC_MAX*.7)break;try{await mediaBuf(id)}catch(e){}await new Promise(r=>setTimeout(r,150))}}
 function keepAwake(){if(process.env.KEEP_AWAKE==='0'||!process.env.RENDER_EXTERNAL_URL)return;
   setInterval(()=>{fetch(process.env.RENDER_EXTERNAL_URL.replace(/\/+$/,'')+'/healthz').catch(()=>{})},10*60e3).unref()}
 /* Игры с друзьями (Pro): Уно, Дурак, Бункер — rules and rooms live in games.js */
@@ -1630,7 +1649,7 @@ server.on('upgrade',(req,sock,head)=>{
 });
 setInterval(()=>{wss.clients.forEach(ws=>{if(!ws.isAlive)return ws.terminate();ws.isAlive=false;ws.ping()})},25e3).unref();
 
-load().then(where=>{migrate();dropGeo();GAMES.restore();keepAwake();aiBot();pushInit();setTimeout(()=>imgMoveOut().catch(e=>console.error('[img]',e.message)),5000);return where}).then(where=>server.listen(PORT,()=>{
+load().then(where=>{migrate();dropGeo();GAMES.restore();keepAwake();setTimeout(()=>mediaWarm().catch(()=>{}),8000);aiBot();pushInit();setTimeout(()=>imgMoveOut().catch(e=>console.error('[img]',e.message)),5000);return where}).then(where=>server.listen(PORT,()=>{
   console.log(`\n  Manasenger работает: ${BASE}  (порт ${PORT})`);
   console.log(`  Данные: ${where} · пользователей ${Object.keys(DB.users).length}`);
   relayServers().then(l=>console.log(`  Звонки: ${l.length?'STUN + TURN ('+ICE_CACHE.src+')':'только STUN — TURN не задан, у части людей звонки не соединятся'}\n`));

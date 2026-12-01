@@ -284,8 +284,10 @@ function gameDraw(){
   if(v.st==='play'&&!G3&&!['uno','durak','bunker','mafia','spy'].includes(v.kind))body+=gFlat(v);
   const sk=[hud,hud.querySelector('.bk-scroll'),hud.querySelector('.mf-wrap'),hud.querySelector('.y-wrap')].map(x=>x?x.scrollTop:0);
   const cbPre=cb2d?cbSnap():null;
+  const fbPre=!G3&&!cb2d&&v.st==='play'?fbSnap():null;
   hud.innerHTML=gTop(v)+body+(!['bunker','mafia','spy'].includes(v.kind)?gLog(v):'');
   if(cb2d)cbAnim(cbPre);else cbGhostDrop();
+  if(fbPre)fbAnim(fbPre,v.kind);
   [hud,hud.querySelector('.bk-scroll'),hud.querySelector('.mf-wrap'),hud.querySelector('.y-wrap')].forEach((x,i)=>{if(x&&sk[i])x.scrollTop=sk[i]});
   {const hs=hud.querySelector('.cb-hist');if(hs)hs.scrollLeft=hs.scrollWidth}
   clearInterval(gameDraw.tk);gTick();if(v.st==='play')gameDraw.tk=setInterval(gTick,1000);
@@ -405,7 +407,7 @@ function gBoardPick(p){const v=S.game,g=v.g,me=S.me.id;if(v.st!=='play')return;c
 /* without 3D («Графика: без 3D» or no WebGL): every game still works on a simple flat board */
 const CH_U={wK:'♔',wQ:'♕',wR:'♖',wB:'♗',wN:'♘',wP:'♙',bK:'♚',bQ:'♛',bR:'♜',bB:'♝',bN:'♞',bP:'♟'};
 function gFlat(v){const g=v.g;if(G3||!g)return '';if(v.kind==='uno'||v.kind==='durak')return gHandFlat(v);
-  const cell=(x,y,html,cls,b)=>`<button class="fb-c ${cls||''}" data-act="gcell" data-b="${b||'b'}" data-x="${x}" data-y="${y}">${html||''}</button>`;
+  const cell=(x,y,html,cls,b)=>`<button class="fb-c ${cls||''}" data-act="gcell" data-b="${b||'b'}" data-x="${x}" data-y="${y}">${html?`<i class="fb-p">${html}</i>`:''}</button>`;
   const grid=(w,h,fn,flip,cls)=>{let o='';for(let yy=h-1;yy>=0;yy--)for(let xx=0;xx<w;xx++){const x=flip?w-1-xx:xx,y=flip?h-1-yy:yy;o+=fn(x,y)}return `<div class="fb ${cls||''}" style="--w:${w}">${o}</div>`};
   const sel=S.gsel,M=g.moves||[],tg=new Set(sel?M.filter(m=>m.from[0]===sel[0]&&m.from[1]===sel[1]).map(m=>m.to.join()):[]),last=g.last;
   if(v.kind==='ttt'||v.kind==='gomoku')return grid(g.n,g.n,(x,y)=>{const c=g.b[y*g.n+x];return cell(x,y,c==null?'':v.kind==='ttt'?(c?'◯':'✕'):(c?'⚪':'⚫'),(g.line||[]).some(l=>l[0]===x&&l[1]===y)?'win':'')},false,v.kind);
@@ -481,8 +483,17 @@ function cbBoard(v){const g=v.g,chess=v.kind==='chess',me=g.me,flip=S.gflip?me!=
   /* moves in pairs, «1. e2–e4 e7–e5», the newest at the right end (scrolled to it after drawing) */
   let hist='';if(chess&&(g.hist||[]).length){const H=g.hist;for(let i=0;i<H.length;i+=2)hist+=`<i><b>${i/2+1}.</b><span class="${i===H.length-1?'on':''}">${esc(H[i])}</span>${H[i+1]?`<span class="${i+1===H.length-1?'on':''}">${esc(H[i+1])}</span>`:''}</i>`;hist=`<div class="cb-hist">${hist}</div>`}else if(chess)hist='<div class="cb-hist"></div>';
   return `<div class="cb-wrap" style="--cl:${L};--cd:${D}">${cbBar(v,g,top,flip?'w':'b')}<div class="cb ${my?'my':''}">${o}</div>${cbBar(v,g,bot,flip?'b':'w')}${hist}</div>`}
+/* ---------- other 2D boards: a «Четыре в ряд» disc falls down its column, crosses and stones pop in, «Реверси» discs flip ---------- */
+function fbSnap(){const m=new Map();document.querySelectorAll('#ghud .fb .fb-c[data-x]').forEach(c=>m.set(c.dataset.b+':'+c.dataset.x+','+c.dataset.y,c.textContent));return m.size?m:null}
+function fbAnim(pre,kind){if(cbCalm())return;let n=0;
+  document.querySelectorAll('#ghud .fb .fb-c[data-x]').forEach(c=>{const k=c.dataset.b+':'+c.dataset.x+','+c.dataset.y,was=pre.get(k),now=c.textContent,p=c.querySelector('.fb-p');
+    if(was===undefined||was===now||!p||!now.trim()||now==='·')return;if(++n>40)return;
+    if(kind==='c4'&&!was){const h=c.offsetHeight||40,rows=6-(+c.dataset.y);p.animate([{transform:`translateY(${-rows*h}px)`},{transform:'translateY(0)',offset:.72,easing:'ease-out'},{transform:'translateY(-14%)',offset:.86},{transform:'translateY(0)'}],{duration:260+rows*55,easing:'cubic-bezier(.5,0,.9,.5)'})}
+    else if(was&&was!=='·')p.animate([{transform:'rotateY(0)'},{transform:'rotateY(90deg) scale(1.1)',offset:.5},{transform:'rotateY(0)'}],{duration:380,delay:n*35,easing:'ease-in-out'});
+    else p.animate([{transform:'scale(.2)',opacity:0},{transform:'scale(1.18)',opacity:1,offset:.65},{transform:'scale(1)'}],{duration:280,easing:'cubic-bezier(.3,1.4,.5,1)'})})}
 /* ---------- 2D chess and checkers: pieces glide, are dragged with a finger and taken pieces melt away ---------- */
-const cbCalm=()=>document.documentElement.classList.contains('ui-noanim')||document.documentElement.classList.contains('lite')||matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* moving one piece is cheap, so it glides even in the economy mode; only «Без анимаций» turns it off */
+const cbCalm=()=>document.documentElement.classList.contains('ui-noanim');
 const cbPcOf=q=>q&&q.querySelector('.cb-pc,.cb-gl,.cb-ck');
 const cbSig=p=>{const st=p.getAttribute('style');if(!st)return p.outerHTML;p.removeAttribute('style');const h=p.outerHTML;p.setAttribute('style',st);return h};
 function cbSnap(){const b=document.querySelector('#ghud .cb');if(!b)return null;const m=new Map(),f=b.querySelector('.cb-sq');
@@ -637,10 +648,10 @@ function avatar(u,size='',dot=true){
   /* Manasenger Pro: a glowing ring around the avatar and an emoji status in the corner */
   const ring=u.pro&&!u.bot&&store.get('proRing','on')!=='off';
   const shp=u.pl&&u.pl.ava;
-  return `<span class="ava ${size} ${ring?'pro-ring':''}${shp?' sh-'+shp:''}" style="--c:${esc(u.color||'#5b8cff')}${ring&&u.ring?';--ring:'+ringBg(u.ring):''}">${u.avatarVid&&(size==='xl'||size==='l')?`<video src="${esc(u.avatarVid)}" poster="${esc(u.avatar||'')}" autoplay loop muted playsinline preload="metadata"></video>`:u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?(u.emo.startsWith('/img/')?`<i class="emo stk"><img src="${esc(u.emo)}" alt="" loading="lazy" decoding="async"></i>`:`<i class="emo">${esc(u.emo)}</i>`):''}</span>`;
+  return `<span class="ava ${size} ${ring?'pro-ring':''}${shp?' sh-'+shp:''}" style="--c:${esc(u.color||'#5b8cff')}${ring&&u.ring?';--ring:'+ringBg(u.ring):''}">${u.avatarVid&&(size==='xl'||size==='l')?`<video src="${esc(u.avatarVid)}" poster="${esc(u.avatar||'')}" autoplay loop muted playsinline preload="auto"></video>`:u.avatar?`<img decoding="async" src="${esc(u.avatar)}" alt="" decoding="async" loading="lazy">`:esc(initials(nm(u)))}${dot&&u.online?'<i class="dot"></i>':''}${u.emo&&size!=='xs'?(u.emo.startsWith('/img/')?`<i class="emo stk"><img src="${esc(u.emo)}" alt="" loading="lazy" decoding="async"></i>`:`<i class="emo">${esc(u.emo)}</i>`):''}</span>`;
 }
 /* ---------- Pro: a video avatar of any length; a banner at the top of the profile ---------- */
-function profTop(u){return u.bannerVid?`<div class="pf-banner"><video src="${esc(u.bannerVid)}" poster="${esc(u.banner||'')}" autoplay loop muted playsinline preload="metadata"></video></div>`:u.banner?`<div class="pf-banner" style="background-image:url('${esc(u.banner)}')"></div>`:''}
+function profTop(u){return u.bannerVid?`<div class="pf-banner"><video src="${esc(u.bannerVid)}" poster="${esc(u.banner||'')}" autoplay loop muted playsinline preload="auto"></video></div>`:u.banner?`<div class="pf-banner" style="background-image:url('${esc(u.banner)}')"></div>`:''}
 async function videoPoster(file,wide){const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=URL.createObjectURL(file);
   try{await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(new Error('Не получилось открыть видео'))});v.currentTime=Math.min(.5,(v.duration||1)/3);await new Promise(ok=>{v.onseeked=ok;setTimeout(ok,1500)});
     const W=wide?960:320,H=wide?320:320,c=document.createElement('canvas');c.width=W;c.height=H;const k=Math.max(W/v.videoWidth,H/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;
@@ -870,7 +881,7 @@ function custSheet(){const U=uiGet(),chip=(k,v,on,label,style)=>`<button class="
     <div class="set-row"><span class="mid"><b>Кольцо Pro у аватарок</b></span><button class="sw ${store.get('proRing','on')!=='off'?'on':''}" data-act="proring" aria-label="Кольцо Pro"><i></i></button></div>
     <div class="btns"><button class="gbtn" data-act="uireset">Вернуть как было</button></div>`)}
 function profHead(u,o={}){
-  const L=u.pl||{},bn=u.bannerVid?`<video src="${esc(u.bannerVid)}" poster="${esc(u.banner||'')}" autoplay loop muted playsinline preload="metadata"></video>`:u.banner?`<img src="${esc(u.banner)}" alt="" decoding="async">`:'';
+  const L=u.pl||{},bn=u.bannerVid?`<video src="${esc(u.bannerVid)}" poster="${esc(u.banner||'')}" autoplay loop muted playsinline preload="auto"></video>`:u.banner?`<img src="${esc(u.banner)}" alt="" decoding="async">`:'';
   const emo=u.emo?(u.emo.startsWith('/img/')?`<img src="${esc(u.emo)}" alt="" decoding="async">`:`<span>${esc(u.emo)}</span>`):'';
   const st=(u.stt||emo)?`<${o.own?'button data-act="status"':'div'} class="pf-st">${emo}${u.stt?`<b>${esc(u.stt)}</b>`:''}</${o.own?'button':'div'}>`:o.own?`<button class="pf-st add" data-act="status">${ic('plus')}<b>Поставить статус</b></button>`:'';
   const pro=u.pro?'':' <small class="pro-tag">Pro</small>';

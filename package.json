@@ -8,7 +8,7 @@
     "build:pet": "npm run build:3d",
     "build:games": "npm run build:3d",
     "build:gif": "esbuild src/gifmaker.js --bundle --format=esm --minify --target=es2020 --legal-comments=none --outfile=public/gifmaker.js",
-    "build:3d": "rm -rf public/chunks && esbuild src/pet3d.js src/games3d.js --bundle --splitting --format=esm --minify --target=es2020 --legal-comments=none --outdir=public --chunk-names=chunks/[name]-[hash]"
+    "build:3d": "rm -rf public/chunks && esbuild src/pet3d.js src/games3d.js src/fxar.js --bundle --splitting --format=esm --minify --target=es2020 --legal-comments=none --outdir=public --chunk-names=chunks/[name]-[hash]"
   },
   "license": "UNLICENSED",
   "dependencies": {
