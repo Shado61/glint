@@ -1748,3 +1748,16 @@ html.ui-noanim .bf-glow,.lite .bf-glow{animation:none}
   .bub[class*=" bs-"]:not(.bs-neon):not(.bs-cyber):not(.bs-ice):not(.bs-gold):not(.bs-pixel):not(.bs-comic):not([class*=" bf-"]){box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
   .msgs>.m{contain:layout style}
 }
+/* ===== 2D chess: flying, lifted and melting pieces ===== */
+.cb-fly{position:fixed;z-index:199;pointer-events:none;display:grid;place-items:center;container-type:size;will-change:transform}
+.cb-fly>*{width:100%;height:100%;max-width:none;max-height:none}
+.cb-fly .cb-pc{filter:drop-shadow(0 5px 4px rgba(0,0,0,.38))}
+.cb-fly .cb-gl{font-size:100cqh;width:auto;height:auto}
+.cb-fly .cb-ck{font-size:54cqh}
+.cb-ghost{container-type:size}.cb-ghost .cb-gl{font-size:82cqh}
+.cb-sq.sel .cb-pc,.cb-sq.sel .cb-gl,.cb-sq.sel .cb-ck{transform:translateY(-5%) scale(1.08);filter:drop-shadow(0 7px 5px rgba(0,0,0,.42));transition:transform .18s cubic-bezier(.3,1.5,.5,1),filter .18s}
+.cb-sq .cb-gl,.cb-sq .cb-ck{transition:transform .18s cubic-bezier(.3,1.5,.5,1)}
+.cb-sq.hov{box-shadow:inset 0 0 0 4px rgba(255,255,255,.85)}
+.cb-sq.hov .cb-dot{transform:scale(1.6)}
+.cb-dot,.cb-ring{transition:transform .12s}
+html.ui-noanim .cb-sq.sel .cb-pc{transition:none}

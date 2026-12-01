@@ -182,7 +182,7 @@ async function gameOpen(v){
   if(v)S.game=v;if(!S.game)return;closeLayer();
   let scr=$('#gameScr');
   if(!scr){scr=document.createElement('div');scr.id='gameScr';scr.className='gscr';scr.innerHTML='<div class="g3d" id="g3d"></div><div class="ghud" id="ghud"></div>';document.body.appendChild(scr)}
-  scr.hidden=false;document.body.classList.add('in-game');gamePill();gameDraw();
+  scr.hidden=false;document.body.classList.add('in-game');if(G3&&G3.wake)G3.wake();gamePill();gameDraw();
   const gq=store.get('gq','auto'),want=g3Want(S.game.kind);
   if(G3&&!want){G3.destroy();G3=null;gameDraw()}
   if(!G3&&want){try{await g3Load();if(!G3&&$('#g3d')&&window.GAMES3D&&g3Want(S.game.kind)){G3=window.GAMES3D.mount($('#g3d'),{quality:gq==='auto'&&isLite()?'low':gq,theme:()=>cbTheme(),onSlow:()=>toast('Графика переключена в экономный режим — так игра пойдёт плавнее',3500),
@@ -211,7 +211,7 @@ function gMenuSheet(){const v=S.game;if(!v)return;sheet(`<h2>${GAME_INFO[v.kind]
       ${v.kind==='chess'||v.kind==='checkers'?cbStyleSheet():''}
       ${v.host===S.me.id?'<button class="row bad" data-act="gend"><span class="adm-ic">⏹</span><span class="mid"><span class="nm">Завершить игру для всех</span></span></button>':''}
       <button class="row bad" data-act="gleave"><span class="adm-ic">🚪</span><span class="mid"><span class="nm">Выйти из игры</span></span></button></div>`);}
-function gameClose(destroy){const scr=$('#gameScr');if(!scr)return;
+function gameClose(destroy){const scr=$('#gameScr');if(!scr)return;clearInterval(gameDraw.tk);clearInterval(gameDraw.ti);if(S.cbGhost){S.cbGhost.el.remove();S.cbGhost=null}document.querySelectorAll('.cb-fly,.cb-ghost').forEach(x=>x.remove());CBD=null;if(G3&&!destroy&&G3.sleep)G3.sleep();
   if(destroy){if(G3){G3.destroy();G3=null}scr.remove()}else scr.hidden=true;document.body.classList.remove('in-game');gamePill()}
 const gAct=async(a,extra)=>{const v=S.game;if(!v)return;try{gameSet(await api('/api/game/act',Object.assign({id:v.id,a},extra||{})))}catch(e){toast(e.message)}};
 const gName=id=>{const p=S.game&&S.game.players.find(x=>x.id===id);return p?p.name:(S.users[id]||{}).name||'Игрок'};
@@ -283,7 +283,9 @@ function gameDraw(){
   if(v.st==='play'&&!G3&&['uno','durak','poker','bj','yacht','liar'].includes(v.kind))body=gSeatsFlat(v)+body;
   if(v.st==='play'&&!G3&&!['uno','durak','bunker','mafia','spy'].includes(v.kind))body+=gFlat(v);
   const sk=[hud,hud.querySelector('.bk-scroll'),hud.querySelector('.mf-wrap'),hud.querySelector('.y-wrap')].map(x=>x?x.scrollTop:0);
+  const cbPre=cb2d?cbSnap():null;
   hud.innerHTML=gTop(v)+body+(!['bunker','mafia','spy'].includes(v.kind)?gLog(v):'');
+  if(cb2d)cbAnim(cbPre);else cbGhostDrop();
   [hud,hud.querySelector('.bk-scroll'),hud.querySelector('.mf-wrap'),hud.querySelector('.y-wrap')].forEach((x,i)=>{if(x&&sk[i])x.scrollTop=sk[i]});
   {const hs=hud.querySelector('.cb-hist');if(hs)hs.scrollLeft=hs.scrollWidth}
   clearInterval(gameDraw.tk);gTick();if(v.st==='play')gameDraw.tk=setInterval(gTick,1000);
@@ -479,19 +481,70 @@ function cbBoard(v){const g=v.g,chess=v.kind==='chess',me=g.me,flip=S.gflip?me!=
   /* moves in pairs, «1. e2–e4 e7–e5», the newest at the right end (scrolled to it after drawing) */
   let hist='';if(chess&&(g.hist||[]).length){const H=g.hist;for(let i=0;i<H.length;i+=2)hist+=`<i><b>${i/2+1}.</b><span class="${i===H.length-1?'on':''}">${esc(H[i])}</span>${H[i+1]?`<span class="${i+1===H.length-1?'on':''}">${esc(H[i+1])}</span>`:''}</i>`;hist=`<div class="cb-hist">${hist}</div>`}else if(chess)hist='<div class="cb-hist"></div>';
   return `<div class="cb-wrap" style="--cl:${L};--cd:${D}">${cbBar(v,g,top,flip?'w':'b')}<div class="cb ${my?'my':''}">${o}</div>${cbBar(v,g,bot,flip?'b':'w')}${hist}</div>`}
-/* drag a piece with a finger or the mouse: tap still works too */
+/* ---------- 2D chess and checkers: pieces glide, are dragged with a finger and taken pieces melt away ---------- */
+const cbCalm=()=>document.documentElement.classList.contains('ui-noanim')||document.documentElement.classList.contains('lite')||matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cbPcOf=q=>q&&q.querySelector('.cb-pc,.cb-gl,.cb-ck');
+const cbSig=p=>{const st=p.getAttribute('style');if(!st)return p.outerHTML;p.removeAttribute('style');const h=p.outerHTML;p.setAttribute('style',st);return h};
+function cbSnap(){const b=document.querySelector('#ghud .cb');if(!b)return null;const m=new Map(),f=b.querySelector('.cb-sq');
+  b.querySelectorAll('.cb-sq').forEach(q=>{const p=cbPcOf(q);if(p)m.set(q.dataset.x+','+q.dataset.y,{r:p.getBoundingClientRect(),h:cbSig(p)})});
+  return {m,key:(S.game&&S.game.id)+':'+(f?f.dataset.x+f.dataset.y:'')}}
+function cbFloat(html,r){const el=document.createElement('div');el.className='cb-fly';el.style.cssText=`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;el.innerHTML=html;document.body.appendChild(el);return el}
+/* one piece flies from an old place to its new square: a short low arc that slows down at the end */
+function cbFly(dst,from,o={}){const r=dst.getBoundingClientRect(),dx=from.left+from.width/2-(r.left+r.width/2),dy=from.top+from.height/2-(r.top+r.height/2),dist=Math.hypot(dx,dy);
+  if(dist<2)return;const fl=cbFloat(cbSig(dst),r);dst.style.visibility='hidden';const s0=from.width/r.width||1,up=o.drop?0:Math.min(26,dist*.18);
+  const an=fl.animate([{transform:`translate(${dx}px,${dy}px) scale(${s0})`},{transform:`translate(${dx*.45}px,${dy*.45-up}px) scale(${o.drop?1.02:1.1})`,offset:.45},{transform:'translate(0,0) scale(1)'}],
+    {duration:Math.round(Math.min(430,(o.drop?150:200)+dist*.45)),easing:'cubic-bezier(.25,.75,.3,1.08)',delay:o.delay||0,fill:'both'});
+  const done=()=>{dst.style.visibility='';fl.remove()};an.onfinish=done;an.oncancel=done}
+/* a taken piece fades out and shrinks where it stood */
+function cbMelt(html,r,delay){const fl=cbFloat(html,r);const an=fl.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.45) rotate(-12deg)'}],{duration:320,delay,easing:'ease-in',fill:'both'});an.onfinish=()=>fl.remove()}
+function cbAnim(pre){const g=S.game&&S.game.g;const gh=S.cbGhost;
+  const post=cbSnap();if(!post){cbGhostDrop();return}
+  if(gh&&!gh.used){const k=gh.from.join(),pc=cbPcOf(document.querySelector(`#ghud .cb-sq[data-x="${gh.from[0]}"][data-y="${gh.from[1]}"]`)),was=pre&&pre.m.get(k);
+    if(pc&&was&&was.h===cbSig(pc)&&Date.now()-gh.t<2500){pc.style.visibility='hidden';return}} /* the move is not back from the server yet: the piece waits under the finger */
+  if(!pre||pre.key!==post.key||cbCalm()){cbGhostDrop();return}
+  const rem=[],add=[];
+  for(const [k,v] of pre.m){const n=post.m.get(k);if(!n||n.h!==v.h)rem.push(k)}
+  for(const [k,v] of post.m){const o=pre.m.get(k);if(!o||o.h!==v.h)add.push(k)}
+  if(!add.length&&!rem.length){cbGhostDrop();return}
+  if(add.length>4||rem.length>6){cbGhostDrop();return} /* a new game or a big jump: no flying */
+  const sq=k=>document.querySelector(`#ghud .cb-sq[data-x="${k.split(',')[0]}"][data-y="${k.split(',')[1]}"]`);
+  const used=new Set(),pairs=[];const L=g&&g.last,lf=L&&L.from.join(),lt=L&&L.to.join();
+  if(L&&add.includes(lt)&&rem.includes(lf)){pairs.push([lf,lt]);used.add(lf)}
+  for(const a of add){if(a===lt&&used.has(lf))continue;const h=post.m.get(a).h;let best=null,bd=1e9;
+    for(const r of rem){if(used.has(r)||pre.m.get(r).h!==h)continue;const [x1,y1]=r.split(',').map(Number),[x2,y2]=a.split(',').map(Number),d=(x1-x2)**2+(y1-y2)**2;if(d<bd){bd=d;best=r}}
+    if(best){used.add(best);pairs.push([best,a])}}
+  pairs.forEach(([f,t],i)=>{const el=cbPcOf(sq(t));if(!el)return;const fromG=gh&&!gh.used&&gh.from.join()===f;
+    if(fromG){const gr=gh.el.getBoundingClientRect();gh.used=true;gh.el.remove();S.cbGhost=null;cbFly(el,gr,{drop:true})}else cbFly(el,pre.m.get(f).r,{delay:i?60:0})});
+  rem.filter(r=>!used.has(r)).forEach(r=>cbMelt(pre.m.get(r).h,pre.m.get(r).r,90));
+  add.filter(a=>!pairs.some(p=>p[1]===a)).forEach(a=>{const el=cbPcOf(sq(a));if(el)el.animate([{opacity:0,transform:'scale(.5)'},{opacity:1,transform:'scale(1)'}],{duration:260,easing:'cubic-bezier(.3,1.4,.5,1)'})});
+  cbGhostDrop()}
+/* a dropped piece that wasn't played glides back to its square */
+function cbGhostDrop(force){const gh=S.cbGhost;if(!gh)return;if(!force&&!gh.used&&Date.now()-gh.t<2500&&!S.gpromo)return;S.cbGhost=null;if(gh.used)return;
+  const src=document.querySelector(`#ghud .cb-sq[data-x="${gh.from[0]}"][data-y="${gh.from[1]}"]`),pc=cbPcOf(src);
+  if(!pc||cbCalm()){gh.el.remove();if(pc)pc.style.visibility='';return}
+  const r=pc.getBoundingClientRect(),gr=gh.el.getBoundingClientRect();pc.style.visibility='hidden';
+  const an=gh.el.animate([{transform:gh.el.style.transform},{transform:`translate(${r.left+(r.width-gr.width)/2}px,${r.top+(r.height-gr.height)/2}px) scale(.87)`}],{duration:240,easing:'cubic-bezier(.3,.8,.3,1)',fill:'forwards'});
+  const done=()=>{gh.el.remove();pc.style.visibility=''};an.onfinish=done;an.oncancel=done}
+/* drag a piece with a finger or the mouse: tap still works too. On a phone the piece floats above the finger so it stays visible */
 let CBD=null;
-document.addEventListener('pointerdown',e=>{const sq=e.target.closest&&e.target.closest('.cb-sq[data-own]');if(!sq||!S.game||e.button>0)return;
-  CBD={x0:e.clientX,y0:e.clientY,sq:[+sq.dataset.x,+sq.dataset.y],ghost:null,html:(sq.querySelector('.cb-pc,.cb-gl,.cb-ck')||{}).outerHTML||'',size:sq.offsetWidth}},true);
+document.addEventListener('pointerdown',e=>{const sq=e.target.closest&&e.target.closest('.cb-sq[data-own]');if(!sq||!S.game||e.button>0)return;if(S.cbGhost)cbGhostDrop(true);
+  CBD={x0:e.clientX,y0:e.clientY,sq:[+sq.dataset.x,+sq.dataset.y],ghost:null,html:(cbPcOf(sq)||{}).outerHTML||'',size:sq.offsetWidth,touch:e.pointerType!=='mouse',hov:null}},true);
+const cbAim=(d,e)=>[e.clientX,e.clientY-(d.touch?d.size*.95:0)];
 document.addEventListener('pointermove',e=>{if(!CBD)return;const dx=e.clientX-CBD.x0,dy=e.clientY-CBD.y0;
   if(!CBD.ghost){if(dx*dx+dy*dy<64)return;const g=S.game&&S.game.g;if(!g||!(g.moves||[]).some(m=>m.from[0]===CBD.sq[0]&&m.from[1]===CBD.sq[1])){CBD=null;return}
     S.gsel=CBD.sq;gameDraw();const el=document.createElement('div');el.className='cb-ghost';el.style.width=el.style.height=CBD.size*1.15+'px';el.innerHTML=CBD.html;document.body.appendChild(el);CBD.ghost=el;
-    const src=document.querySelector(`.cb-sq[data-x="${CBD.sq[0]}"][data-y="${CBD.sq[1]}"]`);if(src)src.classList.add('lift')}
-  CBD.ghost.style.transform=`translate(${e.clientX-CBD.size*.575}px,${e.clientY-CBD.size*.7}px)`;e.preventDefault()},{passive:false});
-document.addEventListener('pointerup',e=>{const d=CBD;CBD=null;if(!d||!d.ghost)return;d.ghost.remove();S.cbDrag=Date.now();
-  const el=document.elementFromPoint(e.clientX,e.clientY),sq=el&&el.closest('.cb-sq');
-  if(sq&&(+sq.dataset.x!==d.sq[0]||+sq.dataset.y!==d.sq[1]))gamePick({kind:'cell',b:'b',x:+sq.dataset.x,y:+sq.dataset.y});else gameDraw()});
-document.addEventListener('pointercancel',()=>{if(CBD&&CBD.ghost)CBD.ghost.remove();CBD=null});
+    const src=document.querySelector(`.cb-sq[data-x="${CBD.sq[0]}"][data-y="${CBD.sq[1]}"]`);if(src)src.classList.add('lift');
+    if(!cbCalm())el.firstElementChild&&el.firstElementChild.animate([{transform:'scale(.85)'},{transform:'scale(1)'}],{duration:140,easing:'ease-out'})}
+  const [ax,ay]=cbAim(CBD,e);CBD.ghost.style.transform=`translate(${ax-CBD.size*.575}px,${ay-CBD.size*.575}px)`;
+  const el=document.elementFromPoint(ax,ay),q=el&&el.closest('.cb-sq'),tg=q&&q.querySelector('.cb-dot,.cb-ring')?q:null;
+  if(tg!==CBD.hov){CBD.hov&&CBD.hov.classList.remove('hov');tg&&tg.classList.add('hov');CBD.hov=tg}e.preventDefault()},{passive:false});
+document.addEventListener('pointerup',e=>{const d=CBD;CBD=null;if(!d||!d.ghost)return;S.cbDrag=Date.now();d.hov&&d.hov.classList.remove('hov');
+  const [ax,ay]=cbAim(d,e),el=document.elementFromPoint(ax,ay),sq=el&&el.closest('.cb-sq'),g=S.game&&S.game.g;
+  const to=sq?[+sq.dataset.x,+sq.dataset.y]:null,ok=to&&g&&(g.moves||[]).some(m=>m.from[0]===d.sq[0]&&m.from[1]===d.sq[1]&&m.to[0]===to[0]&&m.to[1]===to[1]);
+  S.cbGhost={el:d.ghost,from:d.sq,t:Date.now(),used:false};
+  if(ok){gamePick({kind:'cell',b:'b',x:to[0],y:to[1]});if(S.gpromo)cbGhostDrop(true);else setTimeout(()=>cbGhostDrop(),2600)}
+  else{S.gsel=null;gameDraw();cbGhostDrop(true)}});
+document.addEventListener('pointercancel',()=>{if(CBD&&CBD.ghost){CBD.hov&&CBD.hov.classList.remove('hov');S.cbGhost={el:CBD.ghost,from:CBD.sq,t:0,used:false};CBD=null;gameDraw();cbGhostDrop(true);return}CBD=null});
 function cbStyleSheet(){const t=cbTheme(),s=cbSet();
   return `<div class="set-row"><span class="mid"><b>Доска</b><small>${CB_THEMES[t][0]}</small></span></div>
   <div class="cb-themes">${Object.entries(CB_THEMES).map(([k,[n,l,d]])=>`<button class="${k===t?'on':''} ${CB_PRO.has(k)?'pro':''}" data-act="cbt" data-v="${k}" title="${n}${CB_PRO.has(k)?' — Pro':''}" style="background:conic-gradient(${d} 0 25%,${l} 0 50%,${d} 0 75%,${l} 0)"></button>`).join('')}</div>
@@ -1511,7 +1564,7 @@ function aiMd0(t){
   }).join('');
 }
 function aiMsgs(){const l=aiList();
-  return l.length?l.map((m,i)=>`<div class="ai-m ${m.r==='a'?'a':'u'}"${m.live?' id="ailive"':''}>${m.img||m.th?`<img decoding="async" class="ai-pic" src="${m.img||m.th}" alt="">`:''}${m.r==='a'?aiMd(m.t)+(m.live?'<i class="ai-cur"></i>':''):esc(m.t)}</div>${m.r==='a'&&!m.live&&m.t?`<div class="ai-tools"><button data-act="aicopy" data-i="${i}">Копировать</button>${i===l.length-1&&!AIbusy?`<button data-act="airegen">Ответить заново</button>`:''}</div>`:''}`).join('')+(AIbusy&&!(l[l.length-1]||{}).live?'<div class="ai-m a dots"><i></i><i></i><i></i></div>':'')
+  return l.length?l.map((m,i)=>`<div class="ai-m ${m.r==='a'?'a':'u'}"${m.live?' id="ailive"':''}>${m.img||m.th?`<img decoding="async" loading="lazy" class="ai-pic" src="${m.img||m.th}" alt="">`:''}${m.r==='a'?aiMd(m.t)+(m.live?'<i class="ai-cur"></i>':''):esc(m.t)}</div>${m.r==='a'&&!m.live&&m.t?`<div class="ai-tools"><button data-act="aicopy" data-i="${i}">Копировать</button>${i===l.length-1&&!AIbusy?`<button data-act="airegen">Ответить заново</button>`:''}</div>`:''}`).join('')+(AIbusy&&!(l[l.length-1]||{}).live?'<div class="ai-m a dots"><i></i><i></i><i></i></div>':'')
     :`<div class="ai-empty"><span class="tt-logo big">✦</span><b>Спросите что угодно</b><small>Помощь с учёбой, текстами, переводом, кодом, идеями, свежими новостями — бесплатно, прямо в Manasenger. Можно прикрепить фото.</small>
       <div class="ai-sug">${['📷 Реши задачу по фото пошагово','Объясни тему по физике простыми словами','Переведи текст с фото на английский','В любом чате напиши @ии — и я отвечу там'].map(x=>`<button class="gbtn" data-act="aisug">${x}</button>`).join('')}</div></div>`}
 function aiHTML(){return `<div class="ai-box"><div class="ai-msgs" id="aimsgs">${aiMsgs()}</div>
@@ -2162,6 +2215,7 @@ function connect(){
     if(wsTry>0){ /* back after a drop: catch up on what was missed */
       try{const r=await api('/api/me');if(!r.me)return location.reload();r.chats.forEach(c=>S.chats[c.id]=c);r.users.forEach(u=>S.users[u.id]=u);S.servers={};(r.servers||[]).forEach(g=>S.servers[g.id]=g);setMe(r);loadStories();if(VC)voiceRejoin();
         if(S.cur){const m=await api('/api/messages?chat='+S.cur);S.msgs[S.cur]=outInto(S.cur,m.messages);S.more[S.cur]=m.more}
+        if(S.game){try{const gr=await api('/api/game/get',{});if(gr&&!gr.none)gameSet(gr);else gameSet(null)}catch(e){}} /* the game catches up with moves made while the connection was down */
         Object.keys(S.msgs).forEach(k=>{if(k!==S.cur)delete S.msgs[k]});renderSide();renderMsgs();renderStatus();markRead();updateTitle()}catch(e){}
     }
     wsTry=0;wsLastIn=Date.now();sendVis();outFlush();
@@ -2983,9 +3037,9 @@ async function flipCam(){
 /* masks in calls: the camera goes through the effect canvas only while a mask or filter is on */
 /* ---------- camera effects (masks, filters, backgrounds) ----------
    The engine (fx.js + the face tracker) is loaded only the first time someone opens effects. */
-const fxState=()=>({mask:'none',filter:'none',bg:'none',beauty:false,tab:'f'});
+const fxState=()=>({mask:'none',filter:'none',bg:'none',beauty:false,tab:'m'});
 const fxOn=st=>!!st&&(st.mask!=='none'||st.filter!=='none'||st.bg!=='none'||st.beauty);
-function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('Не удалось загрузить эффекты. Проверь интернет.'));document.head.appendChild(s)})}
+function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('Не удалось загрузить маски. Проверь интернет.'));document.head.appendChild(s)})}
 let fxLib=null;
 function loadFxLib(){
   if(window.MFX)return Promise.resolve(window.MFX);
@@ -3003,8 +3057,8 @@ function fxNoteHTML(){
   const M=window.MFX,st=fxNoteFor&&fxNoteFor.st,fx=fxNoteFor&&fxNoteFor.fx&&fxNoteFor.fx();if(!M||!st)return '<div class="fx-note"></div>';
   const cur=M.MASKS.find(m=>m.id===st.mask),need=st.mask!=='none'||st.beauty||st.bg!=='none';
   let t='';
-  if(need&&M.status()==='loading')t='<i class="spin"></i>Загружаем эффекты… это нужно только один раз';
-  else if(need&&M.status()==='error')t='Эффекты не загрузились. Проверь интернет и попробуй ещё раз';
+  if(need&&M.status()==='loading')t='<i class="spin"></i>Загружаем маски… это нужно только один раз';
+  else if(need&&M.status()==='error')t='Маски не загрузились. Проверь интернет и попробуй ещё раз';
   else if(fx&&!fx.ok)t='Этот телефон не поддерживает эффекты';
   else if((st.mask!=='none'||st.beauty)&&fx&&!fx.face&&M.status()==='ready')t='Покажи лицо в камеру 🙂';
   else if(cur&&cur.hint&&st.tab==='m')t=esc(cur.hint)+' 😉';
@@ -3015,9 +3069,10 @@ setInterval(()=>{if(document.hidden||!fxNoteFor)return;const n=document.querySel
 function fxStripHTML(M,st,a){
   const it=(on,k,v,icon,n)=>`<button class="fx-it ${on?'on':''}" ${a}="fx" data-${k}="${v}">${icon}<small>${esc(n)}</small></button>`;
   let row;
-  if(st.tab!=='b')row=it(st.beauty,'beauty','1','<span class="fx-em">✨</span>','Бьюти')+M.FILTERS.map(f=>it(st.filter===f.id,'f',f.id,`<span class="fx-sw fl-${f.id}"></span>`,f.n)).join('');
+  if(st.tab==='f')row=it(st.beauty,'beauty','1','<span class="fx-em">✨</span>','Бьюти')+M.FILTERS.map(f=>it(st.filter===f.id,'f',f.id,`<span class="fx-sw fl-${f.id}"></span>`,f.n)).join('');
+  else if(st.tab!=='b')row=M.MASKS.map(m=>it(st.mask===m.id,'m',m.id,`<span class="fx-em">${m.e}</span>`,m.n)).join('');
   else if(st.tab==='b')row=M.BGS.map(b=>it(st.bg===b.id,'b',b.id,`<span class="fx-em">${b.e}</span>`,b.n)).join('')+it(st.bg==='photo','b','photo',`<span class="fx-em">${ic('image')}</span>`,'Своё фото');
-  return `${fxNoteHTML()}<div class="seg fx-tabs">${[['f','Фильтры'],['b','Фон']].map(([k,n])=>`<button class="${(st.tab||'f')===k?'on':''}" ${a}="tab" data-v="${k}">${n}</button>`).join('')}</div><div class="fx-row" data-tab="${st.tab}">${row}</div>`;
+  return `${fxNoteHTML()}<div class="seg fx-tabs">${[['m','Маски'],['f','Фильтры'],['b','Фон']].map(([k,n])=>`<button class="${(st.tab||'m')===k?'on':''}" ${a}="tab" data-v="${k}">${n}</button>`).join('')}</div><div class="fx-row" data-tab="${st.tab}">${row}</div>`;
 }
 /* redraw a strip but keep its scroll position */
 function fxRedraw(el,html){const r=el.querySelector('.fx-row'),x=r&&r.dataset.tab,l=r?r.scrollLeft:0;el.innerHTML=html;const n=el.querySelector('.fx-row');if(n&&n.dataset.tab===x)n.scrollLeft=l}
@@ -3036,7 +3091,7 @@ async function rebuildFx(){
   if(!t||!fxOn(CALL.fxs))return;
   const M=await loadFxLib();if(!CALL)return;
   const fx=new M.FX(t,{mirror:false});
-  if(!fx.out){fx.stop();toast('Этот браузер не умеет эффекты в звонке');CALL.fxs=fxState();return}
+  if(!fx.out){fx.stop();toast('Этот браузер не умеет маски в звонке');CALL.fxs=fxState();return}
   const st=CALL.fxs;fx.set(st.mask,st.filter,st.bg==='photo'?'none':st.bg,st.beauty);if(st.bg==='photo'&&CALL.bgImg)fx.setBgImage(CALL.bgImg);CALL.fx=fx;
 }
 async function setCallFx(b){
@@ -3064,7 +3119,7 @@ function pickSource(){
   return new Promise(async(ok)=>{
     let list=[];try{list=await window.mnDesktop.sources()}catch(e){}
     if(!list.length){ok(null);return}
-    const card=x=>`<button class="src" data-act="srcpick" data-id="${esc(x.id)}">${x.thumb?`<img decoding="async" src="${x.thumb}" alt="">`:'<span class="nothumb"></span>'}<span class="srcn">${x.icon?`<img decoding="async" class="srci" src="${x.icon}" alt="">`:''}${esc(x.screen?(x.name.replace(/^Screen\s*/i,'Экран ')||'Весь экран'):x.name)}</span></button>`;
+    const card=x=>`<button class="src" data-act="srcpick" data-id="${esc(x.id)}">${x.thumb?`<img decoding="async" loading="lazy" src="${x.thumb}" alt="">`:'<span class="nothumb"></span>'}<span class="srcn">${x.icon?`<img decoding="async" loading="lazy" class="srci" src="${x.icon}" alt="">`:''}${esc(x.screen?(x.name.replace(/^Screen\s*/i,'Экран ')||'Весь экран'):x.name)}</span></button>`;
     S.srcPick=id=>{S.srcPick=null;closeLayer();ok(id)};
     sheet(`<h2>Что показать?</h2>
       <div class="section-t">Весь экран</div><div class="srcs">${list.filter(x=>x.screen).map(card).join('')}</div>
@@ -3231,7 +3286,7 @@ function renderCall(){
     :btn('c-mic',CALL.mic?'mic':'micOff',CALL.mic?'':'off','',CALL.mic?'Выключить микрофон':'Включить микрофон')+
      btn('c-cam',CALL.cam?'video':'videoOff',CALL.cam?'':'off','',CALL.cam?'Выключить камеру':'Включить камеру')+
      btn('c-spk',SPK.loud?'vol':'vol',SPK.loud?'on':'','',SPK.loud?'Громкая связь включена':'Динамик и громкая связь')+
-     btn('c-fx','mask',fxIsOn?'on':'','','Фильтры и фон')+
+     btn('c-fx','mask',fxIsOn?'on':'','','Маски и фильтры')+
      btn('c-pad','pad','','','Саундпад — смешные звуки')+
      (touch&&CALL.cam?btn('c-flip','flip','','','Сменить камеру'):'')+
      (canShare()?btn('c-screen','screen',CALL.screen?'on':'','',CALL.screen?'Остановить демонстрацию':'Демонстрация экрана'):'')+
@@ -3287,7 +3342,7 @@ function renderRail(){
   el.innerHTML=`<button class="rbtn home ${S.view==='home'?'on':''}" data-act="view" data-v="home" title="Личные сообщения" aria-label="Личные сообщения">${ic('home')}${homeUnread?`<span class="badge">${homeUnread>99?'99+':homeUnread}</span>`:''}</button>
     <span class="sep"></span>
     ${list.map(g=>{const u=serverUnread(g),inV=VC&&VC.sid===g.id;
-      return `<button class="rbtn ${S.view===g.id?'on':''} ${u?'unread':''}" style="--c:${esc(g.color)}" data-act="view" data-v="${g.id}" title="${esc(g.name)}" aria-label="${esc(g.name)}">${g.avatar?`<img decoding="async" class="srv-img" src="${esc(g.avatar)}" alt="">`:esc(initials(g.name))}${inV?`<span class="vdot">${ic('vol')}</span>`:''}</button>`}).join('')}
+      return `<button class="rbtn ${S.view===g.id?'on':''} ${u?'unread':''}" style="--c:${esc(g.color)}" data-act="view" data-v="${g.id}" title="${esc(g.name)}" aria-label="${esc(g.name)}">${g.avatar?`<img decoding="async" loading="lazy" class="srv-img" src="${esc(g.avatar)}" alt="">`:esc(initials(g.name))}${inV?`<span class="vdot">${ic('vol')}</span>`:''}</button>`}).join('')}
     <button class="rbtn add" data-act="addserver" title="Создать или войти на сервер" aria-label="Добавить сервер">${ic('plus')}</button>`;
 }
 function serverSideHTML(g){
@@ -3340,7 +3395,7 @@ function inviteSheet(g){
 }
 function serverSheet(g){
   const own=g.owner===S.me.id;
-  sheet(`<div class="join-card"><div class="rbtn" style="--c:${esc(g.color)}">${g.avatar?`<img decoding="async" class="srv-img" src="${esc(g.avatar)}" alt="">`:esc(initials(g.name))}</div>${own?`<div class="btns" style="justify-content:center;margin-top:8px"><button class="gbtn" data-act="srvava" data-id="${g.id}">${ic('image')}Сменить фото сервера</button>${g.avatar?`<button class="gbtn" data-act="srvavadel" data-id="${g.id}">Убрать</button>`:''}</div>`:''}</div>
+  sheet(`<div class="join-card"><div class="rbtn" style="--c:${esc(g.color)}">${g.avatar?`<img decoding="async" loading="lazy" class="srv-img" src="${esc(g.avatar)}" alt="">`:esc(initials(g.name))}</div>${own?`<div class="btns" style="justify-content:center;margin-top:8px"><button class="gbtn" data-act="srvava" data-id="${g.id}">${ic('image')}Сменить фото сервера</button>${g.avatar?`<button class="gbtn" data-act="srvavadel" data-id="${g.id}">Убрать</button>`:''}</div>`:''}</div>
     ${own?`<label class="field"><span>Название</span><input class="input" id="srvname" maxlength="40" value="${esc(g.name)}"></label>`:`<h2 style="text-align:center">${esc(g.name)}</h2>`}
     ${own?`<div class="section-t" style="padding-left:4px">Каналы</div>${g.channels.map(ch=>`<div class="set-row"><span class="mid">${ch.type==='voice'?'🔊 ':'# '}${esc(ch.name)}</span><button class="gbtn ic" data-act="delch" data-id="${ch.id}" title="Удалить канал" aria-label="Удалить канал">${ic('trash')}</button></div>`).join('')}`:''}
     <div class="section-t" style="padding-left:4px">Участники · ${g.members.length}</div>
@@ -4043,7 +4098,7 @@ async function packPreview(id){
 function saveStickerSheet(msgId){
   const own=S.packs.filter(p=>p.mine);
   sheet(`<h2>В какой набор?</h2><p class="sub">Стикер появится в выбранном наборе</p>
-    ${own.map(p=>`<button class="row" data-act="stkto" data-pack="${p.id}" data-id="${msgId}"><span class="ava s" style="--c:#4f74a3">${p.stickers[0]?`<img decoding="async" src="${esc(p.stickers[0].img)}" alt="">`:esc(initials(p.name))}</span><span class="mid"><span class="nm">${esc(p.name)}</span><span class="sub"><span class="lm">${p.stickers.length} шт.</span></span></span></button>`).join('')}
+    ${own.map(p=>`<button class="row" data-act="stkto" data-pack="${p.id}" data-id="${msgId}"><span class="ava s" style="--c:#4f74a3">${p.stickers[0]?`<img decoding="async" loading="lazy" src="${esc(p.stickers[0].img)}" alt="">`:esc(initials(p.name))}</span><span class="mid"><span class="nm">${esc(p.name)}</span><span class="sub"><span class="lm">${p.stickers.length} шт.</span></span></span></button>`).join('')}
     <button class="row" data-act="stkto" data-pack="" data-id="${msgId}"><span class="ava s add">${ic('plus')}</span><span class="mid"><span class="nm">Новый набор «Мои стикеры»</span></span></button>`);
 }
 

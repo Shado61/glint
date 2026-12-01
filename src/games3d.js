@@ -71,7 +71,7 @@ const durBack=()=>texOf('dur:back',(g,W,H)=>{rr(g,2,2,W-4,H-4,22);g.fillStyle='#
 
 /* ======================= board games, dice, chips: shared pieces ======================= */
 const MAT={};
-const mat=(k,f)=>MAT[k]||(MAT[k]=f());
+const mat=(k,f)=>MAT[k]||(MAT[k]=f(),MAT[k].userData.shared=true,MAT[k]);
 const ivory=()=>mat('ivory',()=>new T.MeshPhysicalMaterial({color:'#f3ead8',roughness:.28,clearcoat:.6,clearcoatRoughness:.2}));
 const ebony=()=>mat('ebony',()=>new T.MeshPhysicalMaterial({color:'#24201f',roughness:.25,clearcoat:.8,clearcoatRoughness:.15}));
 const goldM=()=>mat('gold',()=>new T.MeshStandardMaterial({color:'#e2b33c',metalness:1,roughness:.25}));
@@ -86,7 +86,7 @@ function chessGeo(){if(CG)return CG;CG={
   K:[lathe(BASE.concat([[.17,.26],[.11,.66],[.23,.71],[.16,.77],[.21,.9],[0,.9]])),new T.BoxGeometry(.07,.26,.07).translate(0,1.04,0),new T.BoxGeometry(.2,.07,.07).translate(0,1.07,0)],
   N:(()=>{const s=new T.Shape();[[-.17,0],[.2,0],[.16,.18],[.21,.34],[.29,.42],[.28,.52],[.13,.6],[.05,.68],[-.02,.6],[-.12,.57],[-.2,.42],[-.1,.3],[-.19,.14]].forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));
     const head=new T.ExtrudeGeometry(s,{depth:.16,bevelEnabled:true,bevelSize:.03,bevelThickness:.03,bevelSegments:3,curveSegments:8}).translate(0,.2,-.08);
-    return [lathe(BASE.concat([[.25,.2],[0,.2]])),head]})()};return CG}
+    return [lathe(BASE.concat([[.25,.2],[0,.2]])),head]})()};for(const k in CG)CG[k].forEach(g=>g.userData.shared=true);return CG}
 function chessPiece(t,c){const g=new T.Group(),m=c==='w'?ivory():ebony();for(const geo of chessGeo()[t]){const x=new T.Mesh(geo,m);x.castShadow=true;g.add(x)}
   if(t==='N')g.children[1].rotation.y=c==='w'?-Math.PI/2:Math.PI/2;return g}
 function checker(c,k){const g=new T.Group(),m=c==='w'?mat('ckw',()=>new T.MeshPhysicalMaterial({color:'#f1e6cf',roughness:.35,clearcoat:.5})):mat('ckb',()=>new T.MeshPhysicalMaterial({color:'#7a1f22',roughness:.35,clearcoat:.5}));
@@ -111,7 +111,7 @@ function chip(col){const g=new T.Group(),m=mat('chip'+col,()=>new T.MeshStandard
 function pipTex(n,red){return texOf('pip'+n+(red?'r':''),(g,W,H)=>{g.fillStyle=red?'#c8202a':'#fbfaf6';g.fillRect(0,0,W,H);const P={1:[[.5,.5]],2:[[.27,.27],[.73,.73]],3:[[.25,.25],[.5,.5],[.75,.75]],4:[[.27,.27],[.73,.27],[.27,.73],[.73,.73]],5:[[.25,.25],[.75,.25],[.5,.5],[.25,.75],[.75,.75]],6:[[.27,.22],[.73,.22],[.27,.5],[.73,.5],[.27,.78],[.73,.78]]}[n];
   for(const [x,y] of P){g.beginPath();g.arc(x*W,y*H,W*.09,0,Math.PI*2);g.fillStyle=red?'#fff':(n===1?'#c8202a':'#1b1e2b');g.fill()}},'die')}
 let DGEO=null;
-function die(red){if(!DGEO){DGEO=new T.BoxGeometry(.62,.62,.62)}const faces=[3,4,1,6,2,5].map(n=>new T.MeshPhysicalMaterial({map:pipTex(n,red),roughness:.3,clearcoat:.5}));
+function die(red){if(!DGEO){DGEO=new T.BoxGeometry(.62,.62,.62);DGEO.userData.shared=true}const faces=[3,4,1,6,2,5].map(n=>new T.MeshPhysicalMaterial({map:pipTex(n,red),roughness:.3,clearcoat:.5}));
   const m=new T.Mesh(DGEO,faces);m.castShadow=true;return m}
 const DIE_Q={1:new T.Euler(0,0,0),6:new T.Euler(Math.PI,0,0),2:new T.Euler(-Math.PI/2,0,0),5:new T.Euler(Math.PI/2,0,0),3:new T.Euler(0,0,Math.PI/2),4:new T.Euler(0,0,-Math.PI/2)};
 /* board colours: light square, dark square, frame, letters — the same themes as the flat 2D board */
@@ -169,7 +169,7 @@ const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h
 const LITE=new WeakMap();
 function toLite(m){if(!m||m.isMeshBasicMaterial||m.isMeshLambertMaterial||m.isPointsMaterial||m.isSpriteMaterial)return m;let l=LITE.get(m);if(l)return l;
   l=new T.MeshLambertMaterial({color:m.color,map:m.map||null,emissive:m.emissive||new T.Color(0),emissiveIntensity:m.emissiveIntensity||1,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,visible:m.visible});
-  LITE.set(m,l);return l}
+  l.userData.shared=!!m.userData.shared;LITE.set(m,l);return l}
 export function quality(q){if(q==='low')return 0;if(q==='mid')return 1;if(q==='high')return 2;const ua=navigator.userAgent||'',cores=navigator.hardwareConcurrency||4,mem=navigator.deviceMemory||4,mob=/Android|iPhone|iPad|Mobi/i.test(ua);
   if(cores<=4||mem<=3)return 0;if(mob)return 1;return cores>=8?2:1}
 export function mount(wrap,opts={}){
@@ -348,13 +348,25 @@ export function mount(wrap,opts={}){
   /* ======== board games, dice, chips, the parlor ======== */
   const BOARD_K=new Set(['ttt','gomoku','c4','reversi','checkers','chess','sea']),PARLOR_K=new Set(['mafia','spy']);
   const worldOf=k=>k==='bunker'?'bunker':PARLOR_K.has(k)?'parlor':BOARD_K.has(k)?'board':'table';
-  const objs=new Map();let planes=[],marks=null,pidMap={},pidLast='',pidN=0;
+  const objs=new Map();let drag=null,planes=[],marks=null,pidMap={},pidLast='',pidN=0;
   function put(id,make,p,q,s=1,pick=null,spawn=null){let o=objs.get(id);if(!o){o=lite(make());o.userData.make=1;objs.set(id,o);scene.add(o);o.position.copy(spawn||p);o.quaternion.copy(q);o.scale.setScalar(s)}
+    {const ot=o.userData.t;if(ot&&ot.p.distanceToSquared(p)>.01){o.userData.a0=o.userData.g?o.userData.g.distanceTo(p):o.position.distanceTo(p)}}
     o.userData.t={p,q,s};o.userData.pick=pick;o.traverse(x=>{if(x.isMesh)x.userData.obj=o});o.userData.seen=1;return o}
   const QI=new T.Quaternion();
   const qE=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'XYZ'));
-  function sweep(){for(const [id,o] of objs){if(!o.userData.seen){scene.remove(o);objs.delete(id)}else o.userData.seen=0}}
-  function clearObjs(){for(const o of objs.values())scene.remove(o);objs.clear();if(marks){scene.remove(marks);marks=null}planes.forEach(p=>scene.remove(p));planes=[];pidMap={};pidLast=''}
+  /* a removed piece gives its GPU memory back: its own shapes and colours are freed, shared ones stay */
+  function freeObj(o){o.traverse(x=>{if(!x.isMesh)return;if(x.geometry&&!x.geometry.userData.shared)x.geometry.dispose();
+    (Array.isArray(x.material)?x.material:[x.material]).forEach(m=>{if(m&&!m.userData.shared&&m!==EDGE)m.dispose()})})}
+  const dying=new Set();
+  function melt(o){if(LV===0||o.userData.make!==1){scene.remove(o);freeObj(o);return}
+    o.traverse(x=>{if(x.isMesh){const m=x.material;x.material=(Array.isArray(m)?m.map(z=>z.clone()):m.clone());(Array.isArray(x.material)?x.material:[x.material]).forEach(z=>{z.transparent=true;z.depthWrite=false;z.userData.melt=1;z.userData.shared=false});x.castShadow=false}});
+    o.userData.die=1;o.userData.pick=null;dying.add(o);kick(40)}
+  function meltStep(dt){for(const o of dying){o.userData.die-=dt*2.6;const k=Math.max(0,o.userData.die);
+      o.traverse(x=>{if(x.isMesh)(Array.isArray(x.material)?x.material:[x.material]).forEach(z=>z.opacity=k)});o.scale.multiplyScalar(1-dt*1.4);o.position.y-=dt*.35;
+      if(k<=0){scene.remove(o);freeObj(o);dying.delete(o)}}
+    return dying.size>0}
+  function sweep(){for(const [id,o] of objs){if(!o.userData.seen){objs.delete(id);if(drag&&drag.o===o)drag=null;melt(o)}else o.userData.seen=0}}
+  function clearObjs(){for(const o of objs.values()){scene.remove(o);freeObj(o)}objs.clear();for(const o of dying){scene.remove(o);freeObj(o)}dying.clear();drag=null;if(marks){scene.remove(marks);marks=null}planes.forEach(p=>scene.remove(p));planes=[];pidMap={};pidLast=''}
   function boardWorld(){const w=new T.Group();scene.background=C('#0d1222');scene.fog=new T.Fog('#0d1222',18,40);
     const floor=new T.Mesh(new T.CircleGeometry(40,48),new T.MeshStandardMaterial({color:'#121a2e',roughness:1}));floor.rotation.x=-Math.PI/2;floor.position.y=-.6;floor.receiveShadow=true;w.add(floor);
     const top=new T.Mesh(new T.CylinderGeometry(9,9,.5,64),new T.MeshPhysicalMaterial({color:'#3b2414',roughness:.45,clearcoat:.5}));top.position.y=-.36;top.receiveShadow=true;w.add(top);
@@ -418,8 +430,9 @@ export function mount(wrap,opts={}){
         else{const [x,z]=at(P.x,P.y);p=new T.Vector3(x,0,z);if(P.t==='disc')q=P.c===1?qE(Math.PI,0,0):QI;if(P.t==='ship'){p=new T.Vector3(...(()=>{const [x2,z2]=at(P.x2,P.y2);return [(x+x2)/2,0,(z+z2)/2]})());q=P.h?QI:qE(0,Math.PI/2,0)}
           if(P.spawn)spawn=p.clone().add(new T.Vector3(0,2.5,0));if(B.style==='go')s=B.cell*1.9;if(B.style==='ttt')s=B.cell*.9;if(P.t==='peg'||P.t==='ship')s=B.cell*1.1;if(B.style==='chess'||B.style==='chk')s=B.cell*1.05}
         const make=()=>P.t==='x'?tttX():P.t==='o'?tttO():P.t==='stone'?stone(P.c):P.t==='c4'?c4Disc(P.c):P.t==='disc'?rvDisc():P.t==='ck'?checker(P.c,P.k):P.t==='ship'?ship(P.len):P.t==='peg'?peg(P.k):chessPiece(P.t,P.c);
-        let o=objs.get(P.id);if(o&&o.userData.kk!==P.kk){scene.remove(o);objs.delete(P.id);o=null}
-        o=put(P.id,make,p,q,s,null,spawn);o.userData.kk=P.kk;
+        let o=objs.get(P.id);if(o&&o.userData.kk!==P.kk){objs.delete(P.id);melt(o);o=null}
+        if((B.style==='chess'||B.style==='chk')&&B.sel&&B.sel[0]===P.x&&B.sel[1]===P.y)p=p.clone().setY(p.y+B.cell*.32);
+        o=put(P.id,make,p,q,s,null,spawn);o.userData.kk=P.kk;o.userData.cell={b:B.id,x:P.x,y:P.y,B};o.userData.arc=(B.style==='chess'||B.style==='chk');
         if(P.glow!==undefined)o.traverse(x=>{if(x.isMesh&&x.material.emissive&&!x.material.userData.base){}});}
       for(const M of B.marks||[]){const [x,z]=B.style==='c4'?[B.ox+(M.x-3)*B.cell,B.oz]:at(M.x,M.y);const col={sel:'#ffd04a',move:'#4dff9a',cap:'#ff4d6d',last:'#6fb6ff',line:'#ffd04a',check:'#ff2a2a',hint:'#ffffff'}[M.k]||'#fff';
         let m;if(M.k==='move'||M.k==='hint'){m=new T.Mesh(new T.CircleGeometry(B.cell*.14,24),new T.MeshBasicMaterial({color:col,transparent:true,opacity:M.k==='hint'?.35:.8,toneMapped:false}));m.rotation.x=-Math.PI/2}
@@ -446,7 +459,7 @@ export function mount(wrap,opts={}){
     if(v.kind==='reversi'){const B={id:'b',style:'rev',w:8,h:8,cell:.78,ox:0,oz:0,pick:my,pieces:[],marks:[]};
       g.b.forEach((c,i)=>{if(c==null)return;B.pieces.push({id:'c'+i,t:'disc',c,x:i%8,y:Math.floor(i/8),kk:'d',spawn:1})});
       if(my)(g.moves||[]).forEach(([x,y])=>B.marks.push({x,y,k:'hint'}));if(g.last)B.marks.push({x:g.last[0],y:g.last[1],k:'last'});return [B]}
-    if(v.kind==='checkers'||v.kind==='chess'){const chess=v.kind==='chess',B={id:'b',style:chess?'chess':'chk',w:8,h:8,cell:.8,ox:0,oz:0,flip:me===1,pick:my,pieces:[],marks:[]};
+    if(v.kind==='checkers'||v.kind==='chess'){const chess=v.kind==='chess',B={id:'b',style:chess?'chess':'chk',w:8,h:8,cell:.8,ox:0,oz:0,flip:me===1,pick:my,pieces:[],marks:[],sel:my?sel:null,moves:my?(g.moves||[]):[]};
       /* follow every piece, so a move glides instead of popping */
       const key=v.id+':'+(g.p||[]).join();if(pidLast.split('|')[0]!==key){pidMap={};pidN=0}
       const lk=g.last?JSON.stringify(g.last)+':'+(chess?(g.hist||[]).length:''):'';
@@ -502,11 +515,30 @@ export function mount(wrap,opts={}){
       else{let best=null,bd=1e9;for(let y=0;y<B.h;y++)for(let x=0;x<B.w;x++){const [a,b]=hp.object.userData.at(x,y),d=(a-pt.x)**2+(b-pt.z)**2;if(d<bd){bd=d;best=[x,y]}}
         if(best&&bd<(B.cell*.75)**2)return {userData:{pick:{kind:'cell',b:B.id,x:best[0],y:best[1]}}}}}
     return null}
-  let mvT=0;const onMove=e=>{if(e.pointerType==='touch')return;const tn=performance.now();if(tn-mvT<66)return;mvT=tn;const c=pickAt(e);const id=c&&c.userData.pick&&c.userData.pick.kind==='hand'?c.userData.pick.id:null;if(id!==hover){hover=id;sync()}renderer.domElement.style.cursor=c?'pointer':''};
-  const onDown=e=>{const c=pickAt(e);press=c&&c.userData.pick&&c.userData.pick.kind==='hand'?c.userData.pick.id:null;if(press)sync();onDown.c=c;onDown.t=performance.now()};
+  /* drag a chess or checkers piece: it lifts and follows the finger (a bit above it on a phone), then lands on the square or glides back */
+  const GROUND=new T.Plane(new T.Vector3(0,1,0),0),hitP=new T.Vector3();
+  const lift=e=>e.pointerType==='touch'?Math.min(70,(renderer.domElement.clientHeight||400)*.09):0;
+  const groundAt=(x,y)=>{const r=renderer.domElement.getBoundingClientRect();ptr.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);ray.setFromCamera(ptr,cam);return ray.ray.intersectPlane(GROUND,hitP)?hitP.clone():null};
+  function dragStart(e,c){const pk=c&&c.userData.pick;if(!pk||pk.kind!=='cell')return false;
+    for(const o of objs.values()){const cl=o.userData.cell;if(!cl||cl.b!==pk.b||cl.x!==pk.x||cl.y!==pk.y||!cl.B.pick)continue;
+      if(!(cl.B.moves||[]).some(m=>m.from&&m.from[0]===pk.x&&m.from[1]===pk.y))return false;
+      drag={o,pk,id:e.pointerId,x0:e.clientX,y0:e.clientY,on:false,pt:null};try{renderer.domElement.setPointerCapture(e.pointerId)}catch(err){}return true}
+    return false}
+  function dragMove(e){if(!drag||e.pointerId!==drag.id)return false;
+    if(!drag.on){if((e.clientX-drag.x0)**2+(e.clientY-drag.y0)**2<81)return true;drag.on=true;if(!(opts.sel&&opts.sel()&&opts.sel()[0]===drag.pk.x&&opts.sel()[1]===drag.pk.y))opts.onPick&&opts.onPick(drag.pk)}
+    const pt=groundAt(e.clientX,e.clientY-lift(e));if(pt)drag.pt=pt;kick(4);e.preventDefault&&e.preventDefault();return true}
+  function dragEnd(e){if(!drag||e.pointerId!==drag.id)return false;const d=drag;drag=null;const o=d.o;
+    o.userData.g=o.position.clone();o.userData.v&&o.userData.v.set(0,0,0);o.userData.a0=0;kick(40);
+    if(!d.on)return false;
+    const c=pickAt({clientX:e.clientX,clientY:e.clientY-lift(e)}),pk=c&&c.userData.pick;
+    if(pk&&pk.kind==='cell'&&(pk.x!==d.pk.x||pk.y!==d.pk.y))opts.onPick&&opts.onPick(pk);
+    return true}
+  renderer.domElement.style.touchAction='none';
+  let mvT=0;const onMove=e=>{if(dragMove(e))return;if(e.pointerType==='touch')return;const tn=performance.now();if(tn-mvT<66)return;mvT=tn;const c=pickAt(e);const id=c&&c.userData.pick&&c.userData.pick.kind==='hand'?c.userData.pick.id:null;if(id!==hover){hover=id;sync()}renderer.domElement.style.cursor=c?'pointer':''};
+  const onDown=e=>{const c=pickAt(e);if(dragStart(e,c)){onDown.c=c;onDown.t=performance.now();return}press=c&&c.userData.pick&&c.userData.pick.kind==='hand'?c.userData.pick.id:null;if(press)sync();onDown.c=c;onDown.t=performance.now()};
   const same=(a,b)=>a===b||(a&&b&&a.userData.pick&&b.userData.pick&&JSON.stringify(a.userData.pick)===JSON.stringify(b.userData.pick));
-  const onUp=e=>{const c=pickAt(e);const was=press;press=null;if(c&&same(c,onDown.c)&&c.userData.pick&&opts.onPick)opts.onPick(c.userData.pick);if(was)sync()};
-  renderer.domElement.addEventListener('pointermove',onMove);renderer.domElement.addEventListener('pointerdown',onDown);renderer.domElement.addEventListener('pointerup',onUp);
+  const onUp=e=>{if(dragEnd(e))return;const c=pickAt(e);const was=press;press=null;if(c&&same(c,onDown.c)&&c.userData.pick&&opts.onPick)opts.onPick(c.userData.pick);if(was)sync()};
+  renderer.domElement.addEventListener('pointermove',onMove);renderer.domElement.addEventListener('pointerdown',onDown);renderer.domElement.addEventListener('pointerup',onUp);renderer.domElement.addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.id){const o=drag.o;drag=null;o.userData.g=o.position.clone();kick(30)}});
   renderer.domElement.addEventListener('pointerleave',()=>{if(hover){hover=null;sync()}});
 
   /* ---- size and camera ---- */
@@ -529,14 +561,28 @@ export function mount(wrap,opts={}){
     if(d<.002&&qa<.003&&ds<.002){if(d||qa||ds){o.position.copy(tg.p);o.quaternion.copy(q);o.scale.setScalar(tg.s);return true}return false}
     o.position.lerp(tg.p,Math.min(1,dt*(d>1.5?k*.65:k)));if(arc&&d>.25)o.position.y+=Math.sin(Math.min(1,d/4)*Math.PI)*dt*3;
     o.quaternion.slerp(q,Math.min(1,dt*9));o.scale.setScalar(o.scale.x+(tg.s-o.scale.x)*Math.min(1,dt*8));return true};
-  function frame(now){if(!alive)return;raf=requestAnimationFrame(frame);if(document.hidden||!wrap.offsetWidth){last=now;return}
+  /* a gentle spring: the piece speeds up, flies over the board in a low arc and lands softly with a tiny settle */
+  const springV=new T.Vector3();
+  const settleArc=(o,tg,dt)=>{let g=o.userData.g;if(!g)g=o.userData.g=o.position.clone();const v=o.userData.v||(o.userData.v=new T.Vector3());
+    const d=g.distanceTo(tg.p),qa=o.quaternion.angleTo(tg.q),ds=Math.abs(o.scale.x-tg.s);
+    if(d<.002&&v.lengthSq()<1e-5&&qa<.003&&ds<.002){if(o.position.distanceToSquared(tg.p)>0||qa||ds){g.copy(tg.p);o.position.copy(tg.p);o.quaternion.copy(tg.q);o.scale.setScalar(tg.s);v.set(0,0,0);o.userData.a0=0;return true}return false}
+    const K=150,Cd=2*Math.sqrt(K)*.92,h=Math.min(dt,1/60),n=Math.ceil(dt/h-1e-6);
+    for(let i=0;i<n;i++){springV.subVectors(tg.p,g).multiplyScalar(K*h);v.add(springV).multiplyScalar(Math.max(0,1-Cd*h));g.addScaledVector(v,h)}
+    o.position.copy(g);const a0=o.userData.a0||0;if(a0>.3){const pr=1-Math.min(1,g.distanceTo(tg.p)/a0);o.position.y+=Math.sin(pr*Math.PI)*Math.min(.75,a0*.26)}
+    o.quaternion.slerp(tg.q,Math.min(1,dt*9));o.scale.setScalar(o.scale.x+(tg.s-o.scale.x)*Math.min(1,dt*8));return true};
+  /* the app in the background: the loop stops completely, no frames are even scheduled */
+  const onVis=()=>{if(!alive)return;if(document.hidden){cancelAnimationFrame(raf);raf=0}else if(!raf&&wrap.offsetWidth){last=performance.now();raf=requestAnimationFrame(frame);kick(30)}};
+  document.addEventListener('visibilitychange',onVis);
+  function frame(now){if(!alive)return;if(document.hidden){raf=0;return}raf=requestAnimationFrame(frame);if(!wrap.offsetWidth){last=now;return}
     if(LV===0&&now-lastR<31)return;  /* weak phones: at most 30 frames a second */
     const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;
     const W=world&&world.userData;let moving=false,ambient=false;
     if(W&&W.kind!=='bunker'){
       for(const o of objs.values()){const tg=o.userData.t;if(!tg)continue;
         if(o.userData.spin>0){o.userData.spin-=dt;o.position.lerp(tg.p,Math.min(1,dt*10));o.position.y=tg.p.y+Math.sin(Math.max(0,o.userData.spin)/.75*Math.PI)*.9;o.rotateOnWorldAxis(o.userData.spinAx,dt*18);moving=true}
-        else if(settle(o,tg,tg.q,dt,10,false))moving=true}
+        else if(drag&&drag.o===o&&drag.on){if(drag.pt){tmpP.copy(drag.pt);tmpP.y+=.55;o.position.lerp(tmpP,Math.min(1,dt*22))}o.scale.setScalar(o.scale.x+(tg.s*1.12-o.scale.x)*Math.min(1,dt*10));moving=true}
+        else if(o.userData.arc?settleArc(o,tg,dt):settle(o,tg,tg.q,dt,10,false))moving=true}
+      if(dying.size&&meltStep(dt))moving=true;
       for(const c of cards.values()){const tg=c.userData.t;if(!tg)continue;tmpQ.copy(tg.q);if(!tg.face)tmpQ.multiply(FLIP);if(settle(c,tg,tmpQ,dt,10,true))moving=true}
       if(LV>0&&marks)for(const m of marks.children)if(m.userData.pulse){m.material.opacity=.55+Math.sin(t*5)*.35;ambient=true}
       if(W.kind==='parlor'){const night=opts.night&&opts.night(),li=(night?10:26),mo=night?1.4:0,he=night?.12:.45;
@@ -567,7 +613,10 @@ export function mount(wrap,opts={}){
     set(v){V=v;const th=(opts.theme&&opts.theme())||'wood';if(th!==THEME){THEME=th}setWorld(v.kind);if(world.userData.kind!=='bunker')sync();else{labels.innerHTML='';LAB.length=0}kick()},
     level(){return LV},
     refresh(){sync();kick()},
-    destroy(){alive=false;cancelAnimationFrame(raf);clearObjs();if(ro)ro.disconnect();if(world)disposeTree(world);for(const c of cards.values())c.traverse(x=>{if(x.material&&x.material!==EDGE)x.material.dispose()});cards.clear();
+    /* a hidden game draws nothing and wakes up instantly when opened again */
+    sleep(){cancelAnimationFrame(raf);raf=0},
+    wake(){if(!alive)return;if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}kick(40)},
+    destroy(){alive=false;cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',onVis);clearObjs();if(ro)ro.disconnect();if(world)disposeTree(world);for(const c of cards.values())c.traverse(x=>{if(x.material&&x.material!==EDGE)x.material.dispose()});cards.clear();
       renderer.dispose();renderer.domElement.remove();labels.remove()},
   };
 }
